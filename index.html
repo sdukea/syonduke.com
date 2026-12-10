@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syon Duke Abraham</title>
+  <meta name="description" content="Syon Duke Abraham — machine learning & software engineering.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+
+    <!-- Sidebar -->
+    <aside class="side">
+      <nav class="side__nav" aria-label="Sections">
+        <a href="#posts" data-go="posts">Home</a>
+        <a href="#projects" data-go="projects">Explore</a>
+        <a href="#information" data-go="information" class="on">Profile</a>
+      </nav>
+      <p class="side__note">Syon’s public build log.<br>Updated December 2026.</p>
+    </aside>
+
+    <!-- Column -->
+    <main class="col">
+      <header class="profile">
+        <div class="avatar" aria-hidden="true"><span>SD</span></div>
+        <div class="who">
+          <h1>Syon Duke Abraham</h1>
+          <p>Machine learning &amp; software engineering</p>
+          <a class="u" href="https://github.com/sdukea" target="_blank" rel="noopener">github.com/sdukea</a>
+        </div>
+        <div class="meta">
+          <p><span class="glyph">✾</span> Student</p>
+          <p>CHRIST University, Bangalore</p>
+        </div>
+      </header>
+
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-posts" aria-controls="posts" aria-selected="false" data-tab="posts">Posts</button>
+        <button role="tab" id="tab-information" aria-controls="information" aria-selected="true" data-tab="information" class="on">Information</button>
+        <span class="tabs__spacer"></span>
+        <a class="tabs__action" href="mailto:syondukea@gmail.com">Contact</a>
+        <div class="more">
+          <button class="more__btn" aria-haspopup="menu" aria-expanded="false" aria-label="More">···</button>
+          <div class="more__menu" role="menu" hidden>
+            <button role="menuitem" data-copy="syondukea@gmail.com">Copy email</button>
+            <a role="menuitem" href="resume.pdf" target="_blank" rel="noopener">Résumé (PDF)</a>
+            <a role="menuitem" href="https://www.linkedin.com/in/syondukeabraham/" target="_blank" rel="noopener">LinkedIn</a>
+            <a role="menuitem" href="https://leetcode.com/u/sdukea/" target="_blank" rel="noopener">LeetCode</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Information -->
+      <section class="panel" id="information" role="tabpanel" aria-labelledby="tab-information">
+
+        <div class="row" id="projects">
+          <h2 class="row__label">Projects</h2>
+          <div class="row__body">
+            <article class="proj">
+              <a class="u proj__title" href="https://github.com/sdukea/within" target="_blank" rel="noopener">Within</a>
+              <p class="dim">AI-native knowledge base</p>
+              <p>A RAG knowledge base on raw Postgres with four inspectable retrievers — metadata, full-text, pgvector and a reciprocal-rank-fusion hybrid — whose answers cite the exact chunks they came from.</p>
+              <div class="thumbs">
+                <button class="thumb" data-scene="within" data-t="2.4" aria-label="Within — query"><canvas></canvas></button>
+                <button class="thumb" data-scene="within" data-t="4.2" aria-label="Within — retrieval"><canvas></canvas></button>
+                <button class="thumb" data-scene="within" data-t="6.6" aria-label="Within — answer"><canvas></canvas></button>
+              </div>
+            </article>
+
+            <article class="proj">
+              <a class="u proj__title" href="https://github.com/sdukea/fay-winner" target="_blank" rel="noopener">Fay</a>
+              <p class="dim">Emergency dispatch, SprintStack ’26</p>
+              <p>A real-time dispatch console for Bengaluru — 40 units, 8 hospitals, 15 zones — with a from-scratch Hungarian-algorithm solver for unit–incident assignment.</p>
+              <div class="thumbs">
+                <button class="thumb dark" data-scene="fay" data-t="5" aria-label="Fay — live map"><canvas></canvas></button>
+              </div>
+            </article>
+
+            <article class="proj">
+              <a class="u proj__title" href="https://github.com/sdukea/mark" target="_blank" rel="noopener">Mark</a>
+              <p class="dim">Chrome extension for ERP marks</p>
+              <p>Fills ESPro marks from Excel, matching students by register number with nine explicit match statuses and a read-back verification pass.</p>
+              <div class="thumbs">
+                <button class="thumb" data-scene="mark" data-t="3.4" aria-label="Mark — filling"><canvas></canvas></button>
+                <button class="thumb" data-scene="mark" data-t="7.2" aria-label="Mark — verified"><canvas></canvas></button>
+              </div>
+            </article>
+
+            <article class="proj">
+              <a class="u proj__title" href="https://sdukea.github.io/pillow/" target="_blank" rel="noopener">Pillow</a>
+              <p class="dim">Step-by-step tracer for LeetCode solutions</p>
+            </article>
+
+            <article class="proj">
+              <a class="u proj__title" href="https://sdukea.github.io/traver/" target="_blank" rel="noopener">Traver</a>
+              <p class="dim">Animated tree and linked-list traversals</p>
+            </article>
+          </div>
+        </div>
+
+        <div class="row">
+          <h2 class="row__label">Now</h2>
+          <div class="row__body">
+            <p>Studying Computer Science &amp; Engineering (AI/ML) at CHRIST University, Bangalore, and building machine-learning systems on the side — most recently <a class="u" href="https://github.com/sdukea/within" target="_blank" rel="noopener">Within</a>.</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <h2 class="row__label">Previously</h2>
+          <div class="row__body">
+            <p>Machine learning intern at <span class="ul">FlyRank AI</span> — built a leak-audited feature pipeline over 30K pages and lifted refresh-prioritization Precision@50 from 0.24 to 0.68, shipped as a ranked reviewer shortlist.</p>
+            <p>Before that, machine learning intern at <span class="ul">Accesco Living</span> — fine-tuned a 238M-parameter MuRIL model for Hindi hate-speech detection and built an event-driven Kafka consumer on the side.</p>
+            <p>IB Diploma at Bloomingdale International School, Vijayawada.</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <h2 class="row__label">Toolkit</h2>
+          <div class="row__body">
+            <p>Python, TypeScript, SQL, C. PyTorch, Hugging Face, scikit-learn, pgvector. FastAPI, Next.js, React, PostgreSQL, Kafka. Git, Vitest, Vercel, Render, Claude Code.</p>
+          </div>
+        </div>
+
+        <div class="row">
+          <h2 class="row__label">Elsewhere</h2>
+          <div class="row__body links">
+            <a class="u" href="https://github.com/sdukea" target="_blank" rel="noopener">GitHub</a>
+            <a class="u" href="https://leetcode.com/u/sdukea/" target="_blank" rel="noopener">LeetCode</a>
+            <a class="u" href="https://www.linkedin.com/in/syondukeabraham/" target="_blank" rel="noopener">LinkedIn</a>
+            <a class="u" href="resume.pdf" target="_blank" rel="noopener">Résumé</a>
+            <button class="u" data-copy="syondukea@gmail.com">syondukea@gmail.com</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Posts -->
+      <section class="panel" id="posts" role="tabpanel" aria-labelledby="tab-posts" hidden>
+        <article class="post">
+          <div class="post__head"><span class="avatar sm" aria-hidden="true"><span>SD</span></span><span>Syon Duke Abraham</span><time>Sep 2026</time></div>
+          <p>Shipped <a class="u" href="https://github.com/sdukea/within" target="_blank" rel="noopener">Within</a>. Four retrievers you can inspect side by side, and LLM-written SQL that can only ever read your own rows.</p>
+          <div class="thumbs"><button class="thumb" data-scene="within" data-t="6.6" aria-label="Within"><canvas></canvas></button></div>
+        </article>
+        <article class="post">
+          <div class="post__head"><span class="avatar sm" aria-hidden="true"><span>SD</span></span><span>Syon Duke Abraham</span><time>Sep 2026</time></div>
+          <p>Built <a class="u" href="https://github.com/sdukea/fay-winner" target="_blank" rel="noopener">Fay</a> at SprintStack ’26 — a live dispatch map of Bengaluru. The LLM stays out of the decision path; a Hungarian solver makes the assignments.</p>
+          <div class="thumbs"><button class="thumb dark" data-scene="fay" data-t="5" aria-label="Fay"><canvas></canvas></button></div>
+        </article>
+        <article class="post">
+          <div class="post__head"><span class="avatar sm" aria-hidden="true"><span>SD</span></span><span>Syon Duke Abraham</span><time>Sep 2026</time></div>
+          <p>Wrapped up at FlyRank AI. Precision@50 went from 0.24 to 0.68, and 3,586 pages now come with a clear next action.</p>
+        </article>
+        <article class="post">
+          <div class="post__head"><span class="avatar sm" aria-hidden="true"><span>SD</span></span><span>Syon Duke Abraham</span><time>Aug 2026</time></div>
+          <p>Finished at Accesco Living: a MuRIL model for Hindi hate speech, 0.62 macro-F1 and ten points over baseline.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" hidden>
+    <figure>
+      <canvas id="lbCanvas"></canvas>
+      <figcaption id="lbCap"></figcaption>
+    </figure>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="scenes.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
