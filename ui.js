@@ -46,6 +46,7 @@
     p.classList.toggle('typing', true);
     clearTimeout(S.typeT); S.typeT = setTimeout(() => p.classList.remove('typing'), 650);
     if (text) hideHint();
+    else if (prev && body.classList.contains('empty')) showHint(2500);
     // typing while the prompt is out of view brings it back
     if (text && !prev) {
       const r = p.getBoundingClientRect();
@@ -59,21 +60,30 @@
     }
   }
 
-  // ---------- hint (first visit only) ----------
-  function showHint() {
-    const h = el('p', 'hint');
-    h.innerHTML = 'Ask about his <button data-q="projects">projects</button>, <button data-q="experience">experience</button> or <button data-q="skills">skills</button>.';
-    h.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); typeAndAsk(b.dataset.q); }));
-    thread.appendChild(h);
-    S.hint = h;
-    S.hintTimer = setTimeout(() => h.classList.add('on'), reduce ? 0 : 1600);
+  // ---------- hint: a small floating card, never under the caret ----------
+  // It appears while the page is still empty, steps aside the moment someone
+  // types, and comes back if they stall with nothing typed.
+  const hint = el('div', 'hint');
+  hint.setAttribute('role', 'note');
+  hint.innerHTML = '<span class="hint-dot" aria-hidden="true"></span><span class="hint-txt">Ask about his</span>' +
+    ['projects', 'experience', 'skills'].map(q => `<button type="button" data-q="${q}" tabindex="-1">${q[0].toUpperCase() + q.slice(1)}</button>`).join('');
+  hint.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); hideHint(); typeAndAsk(b.dataset.q); }));
+  body.appendChild(hint);
+  function setHint(on) {
+    hint.classList.toggle('on', on);
+    hint.querySelectorAll('button').forEach(b => (b.tabIndex = on ? 0 : -1));
+  }
+  function showHint(delay = 1600) {
+    clearTimeout(S.hintTimer);
+    S.hintTimer = setTimeout(() => {
+      if (body.classList.contains('empty') && !S.text && !S.busy && !body.classList.contains('cv-open')) setHint(true);
+    }, reduce ? 0 : delay);
   }
   function hideHint() {
     clearTimeout(S.hintTimer);
-    const h = S.hint; if (!h) return;
-    S.hint = null;
-    h.classList.remove('on');
-    setTimeout(() => h.remove(), 600);
+    setHint(false);
+    // still nothing asked? offer it again once they've paused with an empty prompt
+    if (body.classList.contains('empty') && !S.busy) S.hintTimer = setTimeout(() => { if (!S.text) showHint(0); }, 4000);
   }
 
   // ---------- answers ----------

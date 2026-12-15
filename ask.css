@@ -216,19 +216,42 @@ body.empty .prompt { text-align: center; width: var(--col); }
 @keyframes think { 0%, 100% { transform: scale(.7); opacity: .35; } 50% { transform: scale(1); opacity: 1; } }
 
 .hint {
-  margin-top: 22px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--faint);
+  position: fixed;
+  left: 50%; bottom: 32px;
+  display: flex; align-items: center; gap: 4px;
+  padding: 5px 5px 5px 14px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.78);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 10px 30px -12px rgba(0,0,0,.18);
+  font-size: 13.5px; font-weight: 500;
+  color: var(--dim);
+  white-space: nowrap;
   opacity: 0;
-  transform: translateY(4px);
-  transition: opacity .9s ease, transform .9s var(--ease);
-  text-align: center;
+  transform: translate(-50%, 14px) scale(.96);
+  filter: blur(4px);
+  pointer-events: none;
+  transition: opacity .5s ease, transform .7s var(--ease), filter .5s ease;
+  z-index: 6;
 }
-.hint.on { opacity: 1; transform: none; }
-.hint button { color: var(--dim); font-weight: 500; transition: color .2s ease; }
-.hint button:hover { color: var(--ink); }
-body:not(.empty) .hint { text-align: left; }
+.hint.on { opacity: 1; transform: translate(-50%, 0); filter: none; pointer-events: auto; }
+.hint-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); margin-right: 6px; animation: think 1.6s ease-in-out infinite; }
+.hint-txt { margin-right: 6px; }
+.hint button {
+  height: 28px; padding: 0 12px;
+  border-radius: 999px;
+  color: var(--ink);
+  background: rgba(0,0,0,.045);
+  transition: background .2s ease, transform .2s var(--ease);
+}
+.hint button:hover { background: rgba(0,0,0,.09); }
+.hint button:active { transform: scale(.95); }
+.hint button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (max-width: 480px) {
+  .hint { bottom: 20px; padding-left: 12px; font-size: 13px; }
+  .hint-txt { display: none; }
+  .hint button { padding: 0 10px; }
+}
 
 .welcome { color: var(--faint); font-size: 13.5px; margin: -6vh 0 10vh; }
 
