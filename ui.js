@@ -65,8 +65,9 @@
   // types, and comes back if they stall with nothing typed.
   const hint = el('div', 'hint');
   hint.setAttribute('role', 'note');
-  hint.innerHTML = '<span class="hint-dot" aria-hidden="true"></span><span class="hint-txt">Ask about his</span>' +
-    ['projects', 'experience', 'skills'].map(q => `<button type="button" data-q="${q}" tabindex="-1">${q[0].toUpperCase() + q.slice(1)}</button>`).join('');
+  const UP = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2.5M2.75 5.5 6 2.25 9.25 5.5"/></svg>';
+  hint.innerHTML = '<span class="hint-txt">No idea? Try</span>' +
+    ['projects', 'experience', 'skills'].map(q => `<button type="button" data-q="${q}" tabindex="-1" title="Types “${q}” into the prompt">${q}${UP}</button>`).join('');
   hint.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); hideHint(); typeAndAsk(b.dataset.q); }));
   body.appendChild(hint);
   function setHint(on) {
@@ -105,6 +106,186 @@
       t.replaceWith(frag);
     });
     return d;
+  }
+
+  // ---------- plain output, with a voice ----------
+  // Answers are plain text told by a narrator who knows Syon's work and has opinions about it.
+  // No em dashes anywhere. While typing, it sometimes picks a word, deletes it and chooses a better one.
+  const strip = h => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
+  const undash = t => t
+    .replace(/\s+—\s+([^—\n]{3,80}?)\s+—\s+/g, ' ($1) ')     // paired dashes become brackets
+    .replace(/(\w)[–—](\w)/g, '$1-$2')                         // unit–incident
+    .replace(/(\w+)\s+–\s+(\w+ \d{4})/g, '$1 to $2')          // July – September 2026
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/,\s*,/g, ',').replace(/,\s*([.:;])/g, '$1');
+  const pick = (list, seed) => list[seed % list.length];
+  const hash = t => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+  function facts(html) {           // "July – September 2026 · Chicago, IL · Python, pandas"
+    const parts = strip(html).split(/\s·\s/);
+    if (parts.length < 2) return strip(html);
+    const stack = /\d{4}/.test(parts[parts.length - 1]) ? '' : parts.pop();
+    const out = [];
+    for (const p of parts) {
+      if (/\d{4}/.test(p)) out.push(p);
+      else if (p === 'Independent') out.unshift('Built on his own');
+      else if (/, [A-Z]{2}$/.test(p)) out.push(`out of ${p}`);
+      else out.unshift(`Built for ${/hackathon/i.test(p) ? 'the ' : ''}${p}`);
+    }
+    return `${out.join(', ')}.${stack ? ` Mostly ${stack}.` : ''}`;
+  }
+
+  function voice(blocks) {
+    const lead = blocks.find(b => b.t === 'lead');
+    const L = lead ? strip(lead.html) : '';
+    const all = blocks.map(b => b.html || (b.items || []).join(' ')).join(' ');
+    const seed = hash(L);
+    let m;
+    if (/^Hi\b/.test(L)) return { open: pick(["Hey. I know Syon's work better than he'd like. Go on, ask.", "Hi. Ask me anything about Syon, I've read all of it."], seed), skipLead: true };
+    if (/^Nothing on/.test(L)) return { open: pick(["Honestly? I've got nothing on that.", "That one's not in my notes, and I'd rather not make it up."], seed), skipLead: true };
+    if ((m = L.match(/^(.+?) at (.+?)\.$/))) return { open: pick([`Ah, ${m[2]}. Good one to ask about. He was a ${m[1]} there.`, `${m[2]}. He joined as a ${m[1]}, and here's what actually happened.`], seed), skipLead: true,
+      close: /baseline/.test(all) ? pick(["Ask me about the baseline. That's the part he's proudest of.", "The number to remember is the baseline one."], seed) : '' };
+    if ((m = L.match(/^(\w[\w ]*?)\s+—\s+(.+)$/))) { const what = m[2].replace(/^an? /i, x => x.toLowerCase());
+      return { open: pick([`${m[1]}. One of my favourites. It's ${what}`, `Okay, ${m[1]}. Picture ${what}`], seed), skipLead: true }; }
+    if (/^Python/.test(L)) return { open: "The short version: ", inline: true, close: "Ask what he built with them; the list is the boring part." };
+    if (/^Three things/.test(L)) return { open: "Fair question. Here's my case.", skipLead: true, close: "That's three. I could keep going." };
+    if (/projects/.test(L)) return { open: "He builds a lot. These are the ones worth your time." , skipLead: true };
+    if (/email/.test(L)) return { open: "Easiest is email. He actually reads it.", skipLead: true };
+    return { open: '' };
+  }
+
+  // bullet lists become told in order: "First he…", "Then he…", "And he…"; reasons become "One, two, three"
+  const lower = t => t[0].toLowerCase() + t.slice(1);
+  function story(items) {
+    const n = items.length;
+    if (items.every(t => /^He /.test(t))) return items.map((t, i) => `${['One', 'Two', 'Three', 'Four', 'Five'][i] || 'Also'}, ${lower(t)}`).join('\n');
+    return items.map((t, i) => {
+      const lead = i === 0 ? 'First' : i === n - 1 ? 'And' : 'Then';
+      const as = t.match(/^As an? ([^,]+), (.*)$/);
+      if (as) return `${lead} ${lower(t.slice(0, t.indexOf(',') + 1))} he ${as[2]}`.replace(/^First as/, 'As');
+      if (/^[A-Z][a-z]+(ed|t|de|pped)\b/.test(t)) return `${lead} he ${lower(t)}`;
+      return t;
+    }).join('\n');
+  }
+
+  // an answer as typed segments: opener, facts line, steps (a small timeline), label/value pairs, closer
+  function segments(blocks) {
+    const v = voice(blocks);
+    const out = [];
+    let first = true;
+    if (v.open && !v.inline) out.push({ k: 'open', t: v.open });
+    for (const b of blocks) {
+      if (b.t === 'lead') {
+        if (!v.skipLead) out.push({ k: first && !v.inline ? 'para' : 'open', t: v.inline && first ? v.open + strip(b.html) : strip(b.html) });
+      }
+      else if (b.t === 'text') out.push({ k: 'meta', t: facts(b.html) });
+      else if (b.t === 'bullets') story(b.items.map(strip)).split('\n').forEach(t => out.push({ k: 'step', t }));
+      else if (b.t === 'rows') b.rows.forEach(r => out.push({ k: 'pair', label: strip(r.title), q: r.q, t: strip(r.meta).replace(/\s·\s/g, ', ') }));
+      first = false;
+    }
+    if (v.close) out.push({ k: 'close', t: v.close });
+    return out.map(x => ({ ...x, t: undash(x.t), label: x.label && undash(x.label) }));
+  }
+
+  // ---------- names in answers become links; key numbers get a highlighter ----------
+  const ENT = new Map();          // lowercased name -> { id, name, q, kind }
+  (function buildEntities() {
+    const K = window.KB;
+    const add = (name, id, q, kind) => { if (name && !ENT.has(name.toLowerCase())) ENT.set(name.toLowerCase(), { id, name, q, kind }); };
+    K.experience.forEach(e => add(e.company, 'exp:' + e.id, e.company.toLowerCase(), 'exp'));
+    K.projects.forEach(p => add(p.name, 'proj:' + p.id, p.name.toLowerCase(), 'proj'));
+    K.education.forEach(e => { add(e.short, 'edu:' + e.id, 'education', 'edu'); add(e.school, 'edu:' + e.id, 'education', 'edu'); });
+    const skills = [...Object.values(K.skills).flat(), ...K.projects.flatMap(p => p.stack), ...K.experience.flatMap(e => e.stack)];
+    skills.forEach(n => add(n, 'skill:' + n.toLowerCase(), `does he know ${n.replace(/\s*\(.*\)/, '')}`, 'skill'));
+  })();
+  const reEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const ENT_RE = [...ENT.values()].filter(e => e.name.length > 1).map(e => e.name).sort((x, y) => y.length - x.length).map(reEsc).join('|');
+  const NUM_RE = String.raw`\d+(?:\.\d+)?\s?→\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?×|\d+\/\d+|\d+(?:\.\d+)?[KM](?![a-z])|\d+(?:\.\d+)?-point`;
+  const RICH = new RegExp(String.raw`(?<![\w-])(${ENT_RE})(?![\w-])|(${NUM_RE})`, 'g');
+  function enrich(text, found) {
+    let html = '', i = 0, m;
+    RICH.lastIndex = 0;
+    while ((m = RICH.exec(text))) {
+      html += esc(text.slice(i, m.index));
+      if (m[1]) {
+        const e = ENT.get(m[1].toLowerCase()); found?.add(e.id);
+        html += `<button class="ent" data-q="${esc(e.q)}" tabindex="-1">${esc(m[1])}</button>`;
+      } else html += `<span class="num">${esc(m[2])}</span>`;
+      i = m.index + m[0].length;
+    }
+    return html + esc(text.slice(i));
+  }
+  function enrichList(text, found) {            // "Python, TypeScript, C": every item that is a known name links
+    return text.split(/,\s*(?![^()]*\))/).map(item => {
+      const e = ENT.get(item.trim().toLowerCase());
+      if (!e) return enrich(item, found);
+      found?.add(e.id);
+      return `<button class="ent" data-q="${esc(e.q)}" tabindex="-1">${esc(item)}</button>`;
+    }).join('<span class="sep">, </span>');
+  }
+
+  // second thoughts: [the word it means, the plainer word it tries first]
+  const RETHINK = [['fine-tuned', 'trained'], ['Lifted', 'Improved'], ['leak-audited', 'clean'], ['inspectable', 'transparent'],
+    ['measures', 'checks'], ['Resolved', 'Fixed'], ['idempotent', 'safe'], ['Moved', 'Switched'], ['built', 'made'], ['Built', 'Made']];
+
+  function shell(seg, box, groups) {             // the element a segment types into
+    if (seg.k === 'step') {
+      if (!groups.steps) { groups.steps = el('ol', 'o-steps'); box.appendChild(groups.steps); }
+      const li = el('li'); groups.steps.appendChild(li); return li;
+    }
+    groups.steps = null;
+    if (seg.k === 'pair') {
+      if (!groups.pairs) { groups.pairs = el('div', 'o-pairs'); box.appendChild(groups.pairs); }
+      const row = el('div', 'o-pair');
+      const k = el(seg.q ? 'button' : 'span', 'k' + (seg.q ? ' ent' : '')); k.textContent = seg.label;
+      if (seg.q) { k.dataset.q = seg.q; k.tabIndex = -1; }
+      const v = el('span', 'v'); row.append(k, v); groups.pairs.appendChild(row); return v;
+    }
+    groups.pairs = null;
+    const n = el('p', 'o-' + seg.k); box.appendChild(n); return n;
+  }
+  const finish = (n, seg, found) => {
+    n.innerHTML = seg.k === 'pair' && !/[.:]/.test(seg.t) ? enrichList(seg.t, found) : enrich(seg.t, found);
+    n.classList.add('done');
+  };
+
+  async function typeOut(a, blocks, live) {
+    const box = el('div', 'out'); a.appendChild(box);
+    const segs = segments(blocks), groups = {}, found = new Set();
+    if (!live || reduce) {
+      segs.forEach(seg => finish(shell(seg, box, groups), seg, found));
+      Dossier.add(found, null);
+      return render(a, blocks.filter(b => b.t === 'links' || b.t === 'follow'), live);
+    }
+    let rethink = null;
+    for (const [good, bad] of RETHINK) {
+      const si = segs.findIndex(sg => new RegExp(`\\b${good}\\b`).test(sg.t));
+      if (si >= 0) { rethink = { si, at: segs[si].t.search(new RegExp(`\\b${good}\\b`)), wrong: bad }; break; }
+    }
+    const cur = el('span', 'caret');
+    for (let si = 0; si < segs.length; si++) {
+      const seg = segs[si], n = shell(seg, box, groups);
+      const node = document.createTextNode(''); n.append(node, cur);
+      let pos = 0;
+      for (const chunk of seg.t.match(/\s*\S+/g) || []) {
+        const start = pos + chunk.length - chunk.trimStart().length;
+        if (rethink && rethink.si === si && start === rethink.at) {   // try the plain word, then think better of it
+          node.data += chunk.slice(0, start - pos) + rethink.wrong;
+          await wait(520);
+          for (let k = 0; k < rethink.wrong.length; k++) { node.data = node.data.slice(0, -1); await wait(38); }
+          await wait(160);
+          node.data += chunk.trimStart();
+        } else node.data += chunk;
+        pos += chunk.length;
+        await wait(16 + Math.random() * 34 + (/[.:!?]$/.test(chunk) ? 150 : 0));
+      }
+      cur.remove();
+      finish(n, seg, found);                       // the line settles: names link, numbers light up
+      await wait(seg.k === 'pair' ? 60 : 180);
+    }
+    await wait(200);
+    Dossier.add(found, a);
+    return render(a, blocks.filter(b => b.t === 'links' || b.t === 'follow'), live);
   }
 
   function render(container, blocks, animate) {
@@ -188,6 +369,88 @@
   addEventListener('wheel', () => cancelAnimationFrame(scrollAnim), { passive: true });
   addEventListener('touchstart', () => cancelAnimationFrame(scrollAnim), { passive: true });
 
+  // ---------- the model ----------
+  // The Worker streams newline-delimited JSON. Anything that goes wrong returns
+  // null, and the caller falls back to the in-browser engine.
+  const API = ($('meta[name="ask-api"]') || {}).content || '';
+
+  async function askModel(q, history, onText) {
+    if (!API) return null;
+    const ctrl = new AbortController();
+    let timer = setTimeout(() => ctrl.abort(), 15000);   // nothing back in 15 s: give up
+    let text = '';
+    try {
+      const res = await fetch(API, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q, history }), signal: ctrl.signal,
+      });
+      if (!res.ok || !res.body) return null;
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          let m; try { m = JSON.parse(line); } catch { continue; }
+          if (typeof m.t === 'string') {
+            if (!text) { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), 45000); }
+            text += m.t; onText(text, false);
+          } else if (m.reset) { text = ''; onText(text, false); }
+          else if (m.error) return null;
+          else if (m.done) return text.trim() ? text : null;
+        }
+      }
+      return null;
+    } catch { return null; }
+    finally { clearTimeout(timer); }
+  }
+
+  // text → lead / paragraphs / bullets, with **bold**
+  function inline(src) {
+    const parts = src.split('**');
+    if (parts.length % 2 === 0) parts[parts.length - 2] += parts.pop();   // unclosed marker mid-stream
+    return parts.map((p, i) => (i % 2 ? `<b>${esc(p)}</b>` : esc(p))).join('');
+  }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function modelHTML(text) {
+    const paras = text.replace(/\r/g, '').trim().split(/\n{2,}/);
+    return paras.map((para, i) => {
+      const lines = para.split('\n').filter(l => l.trim());
+      if (lines.length && lines.every(l => /^\s*[-•*]\s+/.test(l))) {
+        return '<ul class="bullets">' + lines.map(l => `<li>${inline(l.replace(/^\s*[-•*]\s+/, ''))}</li>`).join('') + '</ul>';
+      }
+      return `<p class="${i === 0 ? 'lead' : 'text'}">${inline(lines.join(' '))}</p>`;
+    }).join('');
+  }
+  // Repaint the whole answer each time, but only words that weren't on screen
+  // before get the arrive animation. A trailing half-word waits for the next chunk.
+  function paint(box, text, final, animate = true) {
+    let shown = box._shown || 0;
+    const visible = final ? text : text.replace(/\S+$/, '');
+    box.innerHTML = modelHTML(visible);
+    let n = 0;
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(t => {
+      const frag = document.createDocumentFragment();
+      t.textContent.split(/(\s+)/).forEach(part => {
+        if (!part) return;
+        if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
+        const w = el('span', 'w');
+        w.textContent = part;
+        if (!animate || n < shown) w.classList.add('on');
+        else w.style.setProperty('--d', Math.min((n - shown) * 22, 600) + 'ms');
+        n++;
+        frag.appendChild(w);
+      });
+      t.replaceWith(frag);
+    });
+    box._shown = n;
+  }
+
   // ---------- asking ----------
   async function submit(raw) {
     const q = raw.replace(/\s+/g, ' ').trim();
@@ -217,17 +480,38 @@
     ], { duration: 800, easing: EASE });
     scrollToY(turn.getBoundingClientRect().top + scrollY - innerHeight * .2, 900);
 
-    S.turns.push({ q, ts: Date.now() }); save();
+    const history = S.turns.filter(t => t.a).slice(-3).map(({ q, a }) => ({ q, a }));
+    const rec = { q, ts: Date.now() };
+    S.turns.push(rec); save();
 
-    // a beat of "thinking"
+    // a beat of "thinking" while the model (or the local engine) works
     const a = turn.querySelector('.a');
     const think = el('p', 'lead'); think.innerHTML = '<i class="caret think"></i>';
     a.appendChild(think);
-    await wait(reduce ? 0 : 520 + Math.random() * 260);
+    const beat = wait(reduce ? 0 : 520 + Math.random() * 260);
+
+    const local = window.Engine.ask(q);
+    let live = null, frame = 0, latest = '';
+    const answer = await askModel(q, history, text => {
+      latest = text;
+      if (!live) { think.remove(); live = el('div', 'ai'); a.prepend(live); }
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; paint(live, latest, false); });
+    });
+    cancelAnimationFrame(frame);
+    await beat;
     think.remove();
 
-    const blocks = window.Engine.ask(q);
-    const total = render(a, blocks, true);
+    let total;
+    if (answer) {
+      if (!live) { live = el('div', 'ai'); a.prepend(live); }
+      paint(live, answer, true);
+      rec.a = answer; save();
+      // the model writes the words; the page still adds the visual, links and next steps
+      total = render(a, local.filter(b => b.t === 'scene' || b.t === 'links' || b.t === 'follow'), true);
+    } else {
+      live?.remove();
+      total = await typeOut(a, local, true);
+    }
     await wait(reduce ? 0 : Math.min(total, 2600));
 
     newPrompt();
@@ -240,6 +524,11 @@
       scrollToY(Math.min(scrollY + r.bottom - innerHeight * .72, cap), 1000);
     }
   }
+
+  thread.addEventListener('click', e => {
+    const t = e.target.closest('.ent'); if (!t) return;
+    e.stopPropagation(); typeAndAsk(t.dataset.q);
+  });
 
   let typing = false;
   async function typeAndAsk(q) {
@@ -257,7 +546,7 @@
   }
 
   // ---------- input ----------
-  function focusInput() { if (body.classList.contains('cv-open')) return; if (document.activeElement !== input) input.focus({ preventScroll: true }); }
+  function focusInput() { if (body.classList.contains('cv-open') || body.classList.contains('dz-open')) return; if (document.activeElement !== input) input.focus({ preventScroll: true }); }
   input.addEventListener('input', () => {
     const v = input.value.replace(/\n/g, '');
     if (v !== input.value) input.value = v;
@@ -388,6 +677,139 @@
     }
   });
 
+  // ---------- the dossier: everything a visitor has uncovered, saved as they go ----------
+  const Dossier = (() => {
+    const KEY2 = 'syon-uncovered-v1';
+    let got;
+    try { got = new Set(JSON.parse(localStorage.getItem(KEY2)) || []); } catch { got = new Set(); }
+    const K = window.KB;
+    const skills = [...new Map([...ENT.values()].filter(e => e.kind === 'skill').map(e => [e.id, e])).values()];
+    const GROUPS = [
+      { title: 'Internships', items: K.experience.map(e => ({ id: 'exp:' + e.id, name: e.company, sub: `${e.role.replace('Machine Learning', 'ML')}, ${undash(e.date)}`, q: e.company.toLowerCase() })) },
+      { title: 'Projects', items: K.projects.map(p => ({ id: 'proj:' + p.id, name: p.name, sub: undash(p.one), q: p.name.toLowerCase() })) },
+      { title: 'Education', items: K.education.map(e => ({ id: 'edu:' + e.id, name: e.short, sub: undash(e.what), q: 'education' })) },
+      { title: 'Skills', chips: true, items: skills.map(e => ({ id: e.id, name: e.name, q: e.q })) },
+    ];
+    const ALL = GROUPS.flatMap(g => g.items), IDS = new Set(ALL.map(i => i.id)), TOTAL = ALL.length;
+    const count = () => ALL.filter(i => got.has(i.id)).length;
+    const persist = () => { try { localStorage.setItem(KEY2, JSON.stringify([...got])); } catch {} };
+
+    // header counter
+    const btn = el('button', 'dz-btn'); btn.type = 'button'; btn.title = 'Everything you’ve uncovered about Syon';
+    btn.innerHTML = '<i class="ring"></i><span class="dz-n"></span><span class="dz-of"></span>';
+    $('.nav').prepend(btn);
+    function paintCount(bump) {
+      const n = count();
+      btn.querySelector('.dz-n').textContent = n;
+      btn.querySelector('.dz-of').textContent = ` of ${TOTAL} uncovered`;
+      btn.style.setProperty('--p', n / TOTAL);
+      if (bump && !reduce) btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: EASE });
+    }
+    paintCount(false);
+
+    function add(found, answer) {
+      const fresh = [...found].filter(id => IDS.has(id) && !got.has(id));
+      if (!fresh.length) return;
+      fresh.forEach(id => got.add(id)); persist(); paintCount(true);
+      if (!answer) return;
+      const names = fresh.map(id => ALL.find(i => i.id === id).name);
+      const note = el('button', 'found'); note.type = 'button'; note.tabIndex = -1;
+      note.innerHTML = `<i class="ring" style="--p:${count() / TOTAL}"></i><span><b>+${fresh.length} uncovered</b> ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` and ${names.length - 3} more` : ''}</span><span class="dz-of">${count()} of ${TOTAL}</span>`;
+      note.addEventListener('click', e => { e.stopPropagation(); open(); });
+      answer.appendChild(note);
+    }
+
+    // the sheet
+    const sheet = el('div', 'dz'); sheet.hidden = true;
+    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'What you’ve uncovered');
+    document.body.appendChild(sheet);
+    sheet.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target === sheet || e.target.closest('.dz-close')) return close();
+      const card = e.target.closest('[data-q]:not(.locked)');
+      if (card) { close(); setTimeout(() => typeAndAsk(card.dataset.q), 420); }
+      if (e.target.closest('.dz-all')) revealAll();
+      const locked = e.target.closest('.locked');
+      if (locked && !reduce) locked.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 260 });
+    });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) close(); });
+
+    const lockBar = name => `<i class="bar" style="width:${Math.max(3, name.length) * .62}em"></i>`;
+    function build() {
+      const n = count(), done = n === TOTAL;
+      sheet.innerHTML = `<div class="dz-panel">
+        <div class="dz-head">
+          <div><p class="dz-title">What you’ve uncovered</p>
+          <p class="dz-sub">${done ? 'All of it. Click anything to ask about it.' : `${n} of ${TOTAL}. The rest is still hidden; keep asking, or uncover it all.`}</p></div>
+          <button class="dz-close" type="button" aria-label="Close">Close</button>
+        </div>
+        <div class="dz-bar"><i style="--p:${n / TOTAL}"></i></div>
+        ${GROUPS.map(g => {
+          const k = g.items.filter(i => got.has(i.id)).length;
+          return `<section class="dz-group"><p class="dz-label">${g.title}<span>${k} of ${g.items.length}</span></p>
+          <div class="${g.chips ? 'dz-chips' : 'dz-cards'}">${g.items.map(i => {
+            const open = got.has(i.id);
+            return g.chips
+              ? `<button class="chip${open ? '' : ' locked'}" type="button" data-q="${esc(i.q)}" data-name="${esc(i.name)}">${open ? esc(i.name) : lockBar(i.name)}</button>`
+              : `<button class="card${open ? '' : ' locked'}" type="button" data-q="${esc(i.q)}" data-name="${esc(i.name)}" data-sub="${esc(i.sub)}">
+                  <span class="c-name">${open ? esc(i.name) : lockBar(i.name)}</span>
+                  <span class="c-sub">${open ? esc(i.sub) : lockBar(i.sub.slice(0, 34)) + lockBar(i.sub.slice(34, 52))}</span></button>`;
+          }).join('')}</div></section>`;
+        }).join('')}
+        <div class="dz-foot">
+          <button class="dz-all" type="button"${done ? ' disabled' : ''}>${done ? 'Everything’s uncovered' : 'Uncover everything'}</button>
+        </div>
+      </div>`;
+    }
+
+    let lastFocus = null;
+    function open() {
+      build(); lastFocus = document.activeElement;
+      sheet.hidden = false; body.classList.add('dz-open');
+      requestAnimationFrame(() => sheet.classList.add('on'));
+      const pnl = sheet.querySelector('.dz-panel'); pnl.tabIndex = -1; pnl.focus({ preventScroll: true });
+    }
+    function close() {
+      sheet.classList.remove('on'); body.classList.remove('dz-open');
+      setTimeout(() => { sheet.hidden = true; focusInput(); }, reduce ? 0 : 380);
+    }
+    btn.addEventListener('click', e => { e.stopPropagation(); open(); });
+
+    // text that decodes itself into place
+    const GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    function decode(node, text, dur) {
+      return new Promise(res => {
+        if (reduce) { node.textContent = text; return res(); }
+        const t0 = performance.now();
+        (function frame(now) {
+          const k = Math.min(1, (now - t0) / dur), shown = Math.floor(text.length * k);
+          node.textContent = text.slice(0, shown) + [...text.slice(shown)].map(c => c === ' ' ? ' ' : GLYPHS[Math.random() * GLYPHS.length | 0]).join('');
+          k < 1 ? requestAnimationFrame(frame) : res();
+        })(t0);
+      });
+    }
+    async function revealAll() {
+      const allBtn = sheet.querySelector('.dz-all'); allBtn.disabled = true; allBtn.textContent = 'Uncovering…';
+      const locked = [...sheet.querySelectorAll('.locked')];
+      await Promise.all(locked.map(async (n, i) => {
+        await wait(reduce ? 0 : i * 45);
+        n.classList.remove('locked'); n.classList.add('decoding');
+        if (n.classList.contains('chip')) await decode(n, n.dataset.name, 520);
+        else {
+          const nm = n.querySelector('.c-name'), sb = n.querySelector('.c-sub');
+          await Promise.all([decode(nm, n.dataset.name, 520), decode(sb, n.dataset.sub, 760)]);
+        }
+        n.classList.remove('decoding');
+      }));
+      ALL.forEach(i => got.add(i.id)); persist(); paintCount(true);
+      sheet.querySelector('.dz-sub').textContent = 'All of it. Click anything to ask about it.';
+      sheet.querySelector('.dz-bar i').style.setProperty('--p', 1);
+      sheet.querySelectorAll('.dz-label span').forEach(sp => sp.textContent = sp.textContent.replace(/^\d+/, m => sp.textContent.split(' of ')[1]));
+      allBtn.textContent = 'Everything’s uncovered';
+    }
+    return { add, open };
+  })();
+
   // ---------- start ----------
   function start() {
     const saved = load();
@@ -400,10 +822,14 @@
         turn.innerHTML = '<p class="q"><span class="qt"></span></p><div class="a"></div>';
         turn.querySelector('.qt').textContent = t.q;
         thread.appendChild(turn);
-        render(turn.querySelector('.a'), window.Engine.ask(t.q), false);
+        const box = turn.querySelector('.a'), local = window.Engine.ask(t.q);
+        if (t.a) {
+          const ai = el('div', 'ai'); box.appendChild(ai); paint(ai, t.a, true, false);
+          render(box, local.filter(b => b.t === 'scene' || b.t === 'links' || b.t === 'follow'), false);
+        } else typeOut(box, local, false);
       });
       const w = el('p', 'welcome');
-      w.textContent = `Welcome back — ${S.turns.length === 1 ? 'your last question is' : `your last ${S.turns.length} questions are`} above.`;
+      w.textContent = `Welcome back. ${S.turns.length === 1 ? 'Your last question is' : `Your last ${S.turns.length} questions are`} above.`;
       thread.appendChild(w);
       newPrompt();
       requestAnimationFrame(() => {
