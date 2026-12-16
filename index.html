@@ -10,17 +10,19 @@
 <link rel="icon" href="favicon-64.png?v=9" type="image/png" sizes="64x64">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="ask.css?v=20261216074037">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ask.css?v=20261216151749">
 </head>
 <body class="empty">
   <header class="top">
     <a class="mark" href="./" aria-label="Syon Duke Abraham — back to top">S</a>
     <nav class="nav">
-      <button id="clear" class="dim" tabindex="-1">Start over</button>
       <a class="dim" id="cv-open" href="resume.pdf" target="_blank" rel="noopener">Résumé</a>
+      <a id="switch" href="#ask"><span class="sw-t"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9 9 3M4.5 3H9v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </nav>
   </header>
+
+  <button id="clear" tabindex="-1">Start over</button>
 
   <main id="thread" aria-live="polite"></main>
 
@@ -35,12 +37,12 @@
     <div class="cv-bar">
       <p class="cv-name"><span id="cv-title">Résumé</span><span class="dim">Syon Duke Abraham · PDF · 1 page</span></p>
       <div class="cv-actions">
-        <a class="pill dark" id="cv-dl" title="Download PDF" aria-label="Download PDF" href="resume.pdf" download="Syon-Duke-Abraham-Resume.pdf">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span>Download</span>
-        </a>
         <button class="pill" id="cv-share" type="button" title="Share" aria-label="Share">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.5M5 5.5l3-3 3 3M4.5 8H3.5v5.5h9V8h-1"/></svg><span>Share</span>
         </button>
+        <a class="pill dark" id="cv-dl" title="Download PDF" aria-label="Download PDF" href="resume.pdf" download="Syon-Duke-Abraham-Resume.pdf">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg><span>Download</span>
+        </a>
         <button class="round" id="cv-close" type="button" title="Close (Esc)" aria-label="Close">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -58,6 +60,6 @@
   <script src="scenes.js?v=20261216072808"></script>
   <script src="kb.js?v=20261216072808"></script>
   <script src="engine.js?v=20261216072808"></script>
-  <script src="ui.js?v=20261216074211"></script>
+  <script src="ui.js?v=20261216151749"></script>
 </body>
 </html>

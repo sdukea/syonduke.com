@@ -256,9 +256,11 @@
 
   // every answer ends by pointing somewhere they haven't been yet
   const UP_ARROW = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2.5M2.75 5.5 6 2.25 9.25 5.5"/></svg>';
+  const SEEN = new Set();
   async function nextQuestion(a, blocks, found) {
+    const skipNow = new Set(SEEN); found.forEach(id => SEEN.add(id));
     const nb = blocks.find(b => b.t === 'next'); if (!nb) return;
-    const fresh = nb.items.filter(x => x.hook !== S.lastHook && !found.has(x.id) && !Dossier.has(x.id));
+    const fresh = nb.items.filter(x => x.hook !== S.lastHook && !found.has(x.id) && !skipNow.has(x.id));
     const pool = fresh.length ? fresh : nb.items.filter(x => x.hook !== S.lastHook && !found.has(x.id));
     const [main, ...alts] = pool; if (!main) return;
     S.lastHook = main.hook;
@@ -282,7 +284,7 @@
     const segs = segments(blocks), groups = {}, found = new Set();
     if (!live || reduce) {
       segs.forEach(seg => finish(shell(seg, box, groups), seg, found));
-      Dossier.add(found, null);
+      found.forEach(id => SEEN.add(id));
       return render(a, blocks.filter(b => b.t === 'links' || b.t === 'follow'), live);
     }
     let rethink = null;
@@ -312,7 +314,6 @@
       await wait(seg.k === 'pair' ? 60 : 180);
     }
     await wait(200);
-    Dossier.add(found, a);
     const total = render(a, blocks.filter(b => b.t === 'links'), live);
     await nextQuestion(a, blocks, found);
     return total;
@@ -649,7 +650,6 @@
     focusInput();
   });
 
-  $('.mark').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); scrollToY(0, 900); });
 
   // ---------- résumé preview ----------
   const cv = $('#cv'), cvImg = $('#cv-img'), cvOpen = $('#cv-open'), cvShare = $('#cv-share');
@@ -665,18 +665,55 @@
     preloadCV();
     cvReturn = from || null;
     clearTimeout(cvTimer);
+    const mFrom = morphFrom();
     cv.hidden = false;
     body.classList.add('cv-open');
     cv.querySelector('.cv-scroll').scrollTop = 0;
     input.blur();
+    morph(mFrom, false);
     requestAnimationFrame(() => requestAnimationFrame(() => cv.classList.add('on')));
     $('#cv-dl').focus({ preventScroll: true });
   }
+  // header Résumé → Share, the dark pill → Download, and Close slips out of the pill's end
+  const hdrCV = $('#cv-open'), hdrSw = $('#switch');
+  function morphFrom(closing) {
+    if (reduce) return null;
+    const r = [hdrCV.getBoundingClientRect(), hdrSw.getBoundingClientRect()];
+    return r[0].width && r[1].width ? r : null;
+  }
+  function morph(from, back) {
+    if (!from) return;
+    body.classList.add('cv-morph');
+    const [a, b] = from, share = $('#cv-share'), dl = $('#cv-dl'), x = $('#cv-close');
+    const SOFT = 'cubic-bezier(.3,1.2,.4,1)', dur = back ? 420 : 620;
+    const grow = (el2, src, extra = {}) => {
+      const d = el2.getBoundingClientRect();
+      const dx = (src.left + src.width / 2) - (d.left + d.width / 2), dy = (src.top + src.height / 2) - (d.top + d.height / 2);
+      const ix = Math.max(0, (d.width - src.width) / 2), iy = Math.max(0, (d.height - src.height) / 2);
+      const k = [
+        { transform: `translate(${dx}px, ${dy}px)`, clipPath: `inset(${iy}px ${ix}px round 999px)`, ...extra },
+        { transform: 'none', clipPath: 'inset(0px 0px round 999px)' },
+      ];
+      el2.animate(back ? k.reverse() : k, { duration: dur, easing: back ? 'cubic-bezier(.5,0,.75,0)' : SOFT, fill: 'both' });
+      el2.querySelectorAll('svg').forEach(i => i.animate(back ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }],
+        { duration: back ? 160 : 380, delay: back ? 0 : 160, easing: 'ease-out', fill: 'both' }));
+    };
+    grow(share, a, { backgroundColor: 'rgba(255,255,255,0)', boxShadow: '0 0 0 0 rgba(0,0,0,0)', color: '#86868b' });
+    grow(dl, b);
+    const d = x.getBoundingClientRect();
+    const kx = [
+      { transform: `translate(${b.right - 18 - (d.left + d.width / 2)}px, ${(b.top + b.height / 2) - (d.top + d.height / 2)}px) scale(.4)`, opacity: 0 },
+      { transform: 'none', opacity: 1 },
+    ];
+    x.animate(back ? kx.reverse() : kx, { duration: back ? 300 : 620, delay: back ? 0 : 90, easing: back ? 'ease-in' : SOFT, fill: 'both' });
+  }
   function closeCV() {
     if (!body.classList.contains('cv-open')) return;
+    morph(morphFrom(true), true);
     cv.classList.remove('on');
     body.classList.remove('cv-open');
-    cvTimer = setTimeout(() => { cv.hidden = true; }, reduce ? 0 : 400);
+    setTimeout(() => body.classList.remove('cv-morph'), reduce ? 0 : 360);   // the header buttons return as the others land
+    cvTimer = setTimeout(() => { cv.hidden = true; cv.querySelectorAll('.cv-actions > *').forEach(n => n.getAnimations().forEach(a => a.cancel())); }, reduce ? 0 : 520);
     focusInput();
   }
   async function shareCV() {
@@ -707,70 +744,22 @@
     }
   });
 
-  // ---------- the dossier: everything a visitor has uncovered, saved as they go ----------
-  const Dossier = (() => {
-    const KEY2 = 'syon-uncovered-v1';
-    let got;
-    try { got = new Set(JSON.parse(localStorage.getItem(KEY2)) || []); } catch { got = new Set(); }
+  // ---------- the overview: the homepage, everything in plain view ----------
+  const Overview = (() => {
     const K = window.KB;
     const skills = [...new Map([...ENT.values()].filter(e => e.kind === 'skill').map(e => [e.id, e])).values()];
-    const GROUPS = [
-      { title: 'Internships', items: K.experience.map(e => ({ id: 'exp:' + e.id, name: e.company, sub: `${e.role.replace('Machine Learning', 'ML')}, ${undash(e.date)}`, q: e.company.toLowerCase() })) },
-      { title: 'Projects', items: K.projects.map(p => ({ id: 'proj:' + p.id, name: p.name, sub: undash(p.one), q: p.name.toLowerCase() })) },
-      { title: 'Education', items: K.education.map(e => ({ id: 'edu:' + e.id, name: e.short, sub: undash(e.what), q: 'education' })) },
-      { title: 'Skills', chips: true, items: skills.map(e => ({ id: e.id, name: e.name, q: e.q })) },
-    ];
-    const ALL = GROUPS.flatMap(g => g.items), IDS = new Set(ALL.map(i => i.id)), TOTAL = ALL.length;
-    const count = () => ALL.filter(i => got.has(i.id)).length;
-    const persist = () => { try { localStorage.setItem(KEY2, JSON.stringify([...got])); } catch {} };
-
-    // header counter
-    const btn = el('button', 'dz-btn'); btn.type = 'button'; btn.title = 'Everything about Syon, with what you’ve uncovered so far';
-    btn.innerHTML = '<i class="ring"></i><span class="dz-label">Full picture</span><span class="dz-of"></span>';
-    $('.nav').prepend(btn);
-    function paintCount(bump) {
-      const n = count();
-      btn.querySelector('.dz-of').textContent = `${n}/${TOTAL}`;
-      btn.style.setProperty('--p', n / TOTAL);
-      if (bump && !reduce) btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: EASE });
-    }
-    paintCount(false);
-
-    function add(found, answer) {
-      const fresh = [...found].filter(id => IDS.has(id) && !got.has(id));
-      if (!fresh.length) return;
-      fresh.forEach(id => got.add(id)); persist(); paintCount(true);
-      if (!answer) return;
-      const names = fresh.map(id => ALL.find(i => i.id === id).name);
-      const note = el('button', 'found'); note.type = 'button'; note.tabIndex = -1;
-      note.innerHTML = `<i class="ring" style="--p:${count() / TOTAL}"></i><span><b>+${fresh.length} uncovered</b> ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` and ${names.length - 3} more` : ''}</span><span class="dz-of">${count()} of ${TOTAL}</span>`;
-      note.addEventListener('click', e => { e.stopPropagation(); open(); });
-      answer.appendChild(note);
-    }
-
-    // ---------- the full picture: one calm page, with whatever's still hidden blurred in place ----------
     const fp = el('div', 'fp'); fp.hidden = true;
-    fp.setAttribute('role', 'dialog'); fp.setAttribute('aria-modal', 'true'); fp.setAttribute('aria-label', 'The full picture');
+    fp.setAttribute('role', 'region'); fp.setAttribute('aria-label', 'Syon Duke Abraham, overview');
     document.body.appendChild(fp);
-    const has = id => got.has(id);
-    const span = (id, name, q, cls = 'u') => has(id)
-      ? `<button type="button" class="${cls}" data-q="${esc(q)}">${esc(name)}</button>`
-      : `<span class="rd" data-id="${esc(id)}" data-q="${esc(q)}" data-cls="${cls}" aria-label="Hidden until you ask">${esc(name)}</span>`;
-    const hid = (id, html) => has(id) ? html : `<span class="rd" data-id="${esc(id)}">${html}</span>`;
-    const MARKS = { flyrank: '<i class="mono-mark rank"><b></b><b></b><b></b></i>', accesco: '<i class="mono-mark wave"><b></b><b></b><b></b><b></b></i>' };
+    const span = (id, name, q, cls = 'u') => `<button type="button" class="${cls}" data-q="${esc(q)}">${esc(name)}</button>`;
+    const hid = (id, html) => html;
+    const has = () => true;
+    const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+    const LOGOS = { flyrank: 'logos/flyrank.svg', accesco: 'logos/accesco.png' };
 
     function build() {
-      const n = count(), done = n === TOTAL;
       const exp = K.experience, proj = K.projects, edu = K.education, christ = edu[0];
       fp.innerHTML = `<div class="fp-page">
-        <header class="fp-top">
-          <div class="fp-who"><span>${esc(K.person.name)}</span><span class="dim">AI Engineer</span></div>
-          <div class="fp-acts">
-            <span class="fp-count"><i class="ring" style="--p:${n / TOTAL}"></i><b>${n}</b> of ${TOTAL} uncovered</span>
-            <button type="button" class="fp-close">Back to asking</button>
-          </div>
-        </header>
-
         <section class="fp-col fp-st fp-in">
           <p>Syon is an AI engineer who builds systems that show their work. He studies at ${span('edu:christ', christ.short, 'education')} in Bangalore, and has shipped models at ${exp.map(e => span('exp:' + e.id, e.company, e.company.toLowerCase())).join(' and ')}.</p>
         </section>
@@ -778,13 +767,12 @@
         <section class="fp-col fp-in">
           <h2 class="fp-label">Experience</h2>
           <div class="fp-companies">${exp.map(e => {
-            const id = 'exp:' + e.id, open = has(id);
-            return `<${open ? 'button type="button"' : 'div'} class="fp-co${open ? '' : ' locked'}" data-q="${esc(e.company.toLowerCase())}">
-              <span class="fp-tile">${hid(id, `<span class="mono">${e.company[0]}</span>`)}${MARKS[e.id] || ''}</span>
+            const id = 'exp:' + e.id;
+            return `<button type="button" class="fp-co" data-q="${esc(e.company.toLowerCase())}">
+              <span class="fp-tile">${LOGOS[e.id] ? `<img class="logo logo-${e.id}" src="${LOGOS[e.id]}" alt="" draggable="false">` : `<span class="mono">${e.company[0]}</span>`}</span>
               <span class="c-name">${hid(id, esc(e.company))}</span>
               <span class="c-sub">${hid(id, `${esc(e.role.replace('Machine Learning', 'ML'))}, ${esc(undash(e.date))}`)}</span>
-              ${e.metric ? `<span class="c-metric">${hid(id, `<b>${esc(undash(e.metric.v))}</b> ${esc(e.metric.l)}`)}</span>` : ''}
-            </${open ? 'button' : 'div'}>`;
+            </button>`;
           }).join('')}</div>
         </section>
 
@@ -795,12 +783,19 @@
         <section class="fp-col fp-in">
           <h2 class="fp-label">Projects<span>the number each one moved</span></h2>
           <div class="fp-rows">${proj.map(p => {
-            const id = 'proj:' + p.id, open = has(id);
-            return `<${open ? 'button type="button"' : 'div'} class="fp-row${open ? '' : ' locked'}" data-q="${esc(p.name.toLowerCase())}">
-              <span class="r-name">${hid(id, esc(p.name))}<span class="r-when">${hid(id, esc(p.date))}</span></span>
-              <span class="r-one">${hid(id, esc(undash(p.one)))}</span>
-              <span class="r-num">${p.metric ? hid(id, `<b>${esc(undash(p.metric.v))}</b><small>${esc(p.metric.l)}</small>`) : ''}</span>
-            </${open ? 'button' : 'div'}>`;
+            const id = 'proj:' + p.id;
+            const own = /independent/i.test(p.context) ? 'Solo build' : /team|hackathon/i.test(p.context || '') ? cap(p.context) : '';
+            const [lt, lu] = p.link || [];
+            return `<div role="button" tabindex="0" class="fp-row" data-q="${esc(p.name.toLowerCase())}" aria-label="${esc(p.name)}: ask about it">
+              <span class="r-name">${esc(p.name)}<span class="r-when">${esc(p.date)}</span></span>
+              <span class="r-one">${esc(undash(p.one))}</span>
+              <span class="r-num">${p.metric ? `<b>${esc(undash(p.metric.v))}</b><small>${esc(p.metric.l)}</small>` : ''}</span>
+              <span class="r-more"><span class="r-in">
+                <span class="r-meta">${own ? `<span class="r-own">${esc(own)}</span>` : ''}${(p.stack || []).map(t => `<i>${esc(t)}</i>`).join('')}</span>
+                ${p.shows ? `<span class="r-read">${esc(undash(p.shows))}</span>` : ''}
+                <span class="r-acts">${lu ? `<a href="${esc(lu)}" target="_blank" rel="noopener">${esc(lt)}</a>` : ''}<span class="r-askit">Ask how he built it<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3"/></svg></span></span>
+              </span></span>
+            </div>`;
           }).join('')}</div>
         </section>
 
@@ -811,109 +806,72 @@
 
         <section class="fp-col fp-in">
           <h2 class="fp-label">Education</h2>
-          ${edu.map(e => `<div class="fp-edu${has('edu:' + e.id) ? '' : ' locked'}"><span class="e-name">${hid('edu:' + e.id, esc(e.short))}</span><span class="e-meta">${hid('edu:' + e.id, esc(e.what))}</span><span class="e-year">${hid('edu:' + e.id, esc(undash(e.date)))}</span></div>`).join('')}
+          ${edu.map(e => `<div class="fp-edu"><span class="e-name">${hid('edu:' + e.id, esc(e.short))}</span><span class="e-meta">${hid('edu:' + e.id, esc(e.what))}</span><span class="e-year">${hid('edu:' + e.id, esc(undash(e.date)))}</span></div>`).join('')}
         </section>
 
         <section class="fp-col fp-end fp-in">
-          ${done
-            ? `<p class="fp-done">That’s everything. Click any of it to ask about it.</p>`
-            : `<p class="fp-done">${TOTAL - n} things still hidden. Keep asking, or</p><button type="button" class="fp-all">Uncover everything</button>`}
-          <p class="fp-links"><a href="mailto:${esc(K.person.email)}">Email</a><a href="${esc(K.person.links.linkedin)}" target="_blank" rel="noopener">LinkedIn</a><a href="${esc(K.person.links.github)}" target="_blank" rel="noopener">GitHub</a><a href="resume.pdf" target="_blank" rel="noopener">Résumé</a></p>
+          <p class="fp-done">Anything here, or anything else: <a class="fp-ask" href="#ask">ask Syon</a>.</p>
+          <p class="fp-links"><a href="mailto:${esc(K.person.email)}">Email</a><a href="${esc(K.person.links.linkedin)}" target="_blank" rel="noopener">LinkedIn</a><a href="${esc(K.person.links.github)}" target="_blank" rel="noopener">GitHub</a><a class="fp-cv" href="resume.pdf" target="_blank" rel="noopener">Résumé</a></p>
         </section>
       </div>`;
     }
 
     fp.addEventListener('click', e => {
       e.stopPropagation();
-      if (e.target.closest('.fp-close')) return close();
-      if (e.target.closest('.fp-all')) return revealAll();
+      if (e.target.closest('.fp-ask')) { e.preventDefault(); return toAsk(); }
+      if (e.target.closest('.fp-cv')) { e.preventDefault(); return openCV(e.target.closest('.fp-cv')); }
       if (e.target.closest('a')) return;
-      const t = e.target.closest('[data-q]:not(.locked):not(.rd)');
-      if (t && !t.closest('.locked') && !e.target.closest('.rd')) { close(); setTimeout(() => typeAndAsk(t.dataset.q), 460); return; }
-      const lock = e.target.closest('.locked, .rd');
-      if (lock && !reduce) lock.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 260 });
+      const t = e.target.closest('[data-q]');
+      if (t) { toAsk(); setTimeout(() => typeAndAsk(t.dataset.q), reduce ? 0 : 460); }
     });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && !fp.hidden) close(); });
 
-    function open() {
-      build();
+    const sw = $('#switch');
+    function label(toOverview) {
+      sw.href = toOverview ? './' : '#ask';
+      const next = toOverview ? 'Overview' : 'Ask Syon';
+      if (sw.dataset.now === next) return;
+      sw.dataset.now = next;
+      const t = sw.querySelector('.sw-t');
+      if (reduce || !t.textContent) { t.textContent = next; return; }
+      t.animate([{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translateY(-4px)', filter: 'blur(3px)' }], { duration: 170, easing: 'ease-in', fill: 'forwards' });
+      setTimeout(() => {
+        t.textContent = sw.dataset.now;
+        t.getAnimations().forEach(x => x.cancel());
+        t.animate([{ opacity: 0, transform: 'translateY(4px)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,1.25,.4,1)' });
+      }, 170);
+    }
+    sw.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fp.hidden ? open() : toAsk(); });
+    $('.mark').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); fp.hidden ? open() : fp.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); });
+
+    fp.addEventListener('keydown', e => {
+      const t = e.target.closest('.fp-row');
+      if (t && e.target === t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); }
+    });
+
+    let built = false;
+    function open(push = true) {
+      label(false);
+      if (!built) { build(); built = true; }
+      if (push && location.hash) history.pushState(null, '', location.pathname);
       fp.hidden = false; body.classList.add('dz-open');
       fp.scrollTop = 0;
-      requestAnimationFrame(() => requestAnimationFrame(() => fp.classList.add('on')));
+      if (!push && !fp.dataset.ready) { fp.style.transition = 'none'; fp.classList.add('on'); fp.offsetHeight; fp.style.transition = ''; }
+      else requestAnimationFrame(() => requestAnimationFrame(() => fp.classList.add('on')));
+      fp.dataset.ready = '1';
       fp.tabIndex = -1; fp.focus({ preventScroll: true });
     }
-    function close() {
+    let hinted = false;
+    function toAsk(push = true) {
+      label(true);
+      if (push && location.hash !== '#ask') history.pushState(null, '', '#ask');
       fp.classList.remove('on'); body.classList.remove('dz-open');
-      setTimeout(() => { fp.hidden = true; focusInput(); }, reduce ? 0 : 420);
+      setTimeout(() => {
+        fp.hidden = true; focusInput();
+        if (!hinted && !S.turns.length) { hinted = true; showHint(); }
+      }, reduce ? 0 : 420);
     }
-    btn.addEventListener('click', e => { e.stopPropagation(); open(); });
-
-    // ---------- uncover everything: each hidden piece comes into focus as attention sweeps across it ----------
-    function settle(r) {                       // once clear, the piece becomes ordinary page again
-      if (r.dataset.q && r.dataset.cls) {
-        const b2 = el('button', r.dataset.cls); b2.type = 'button'; b2.dataset.q = r.dataset.q; b2.textContent = r.textContent;
-        r.replaceWith(b2);
-      } else r.replaceWith(...r.childNodes);
-    }
-    function focusIn(r) {
-      if (r._done) return; r._done = true;
-      if (reduce) { settle(r); return; }
-      r.classList.add('clear', 'scan');
-      const box = r.closest('.locked');
-      if (box && !box._opened) { box._opened = true; setTimeout(() => box.classList.remove('locked'), 260); }
-      setTimeout(() => settle(r), 1100);
-    }
-    function countUp(node, from, to, dur) {
-      if (reduce || !node) { if (node) node.textContent = to; return; }
-      const t0 = performance.now();
-      (function f(now) {
-        const k = Math.min(1, (now - t0) / dur), e2 = 1 - Math.pow(1 - k, 3);
-        node.textContent = Math.round(from + (to - from) * e2);
-        if (k < 1) requestAnimationFrame(f);
-      })(t0);
-    }
-    async function revealAll() {
-      const allBtn = fp.querySelector('.fp-all'), note = fp.querySelector('.fp-done');
-      if (allBtn) allBtn.disabled = true;
-      const from = count();
-      const hidden = [...fp.querySelectorAll('.rd')];
-      const vh = fp.clientHeight, inView = [];
-      let pending = [];
-      hidden.forEach(r => {
-        const b2 = r.getBoundingClientRect();
-        if (b2.bottom <= 0) { r._done = true; r.closest('.locked')?.classList.remove('locked'); settle(r); }   // already scrolled past
-        else if (b2.top < vh * .95) inView.push(r);
-        else pending.push(r);
-      });
-      // what's on screen clears in reading order
-      inView.forEach((r, i) => setTimeout(() => focusIn(r), reduce ? 0 : 120 + i * 55));
-      // the rest clears as you reach it; anything jumped past clears too
-      let ticking = false;
-      const onScroll = () => {
-        if (ticking) return; ticking = true;
-        requestAnimationFrame(() => {
-          ticking = false;
-          const lim = fp.clientHeight * .95, now = [];
-          pending = pending.filter(r => { if (r.getBoundingClientRect().top < lim) { now.push(r); return false; } return true; });
-          now.forEach((r, i) => setTimeout(() => focusIn(r), reduce ? 0 : Math.min(i, 12) * 45));
-          if (!pending.length) fp.removeEventListener('scroll', onScroll);
-        });
-      };
-      if (pending.length) fp.addEventListener('scroll', onScroll, { passive: true });
-
-      ALL.forEach(i => got.add(i.id)); persist();
-      const dur = reduce ? 0 : 900 + inView.length * 55;
-      countUp(fp.querySelector('.fp-count b'), from, TOTAL, dur);
-      fp.querySelector('.fp-count .ring')?.style.setProperty('--p', 1);
-      setTimeout(() => paintCount(true), dur);
-
-      if (allBtn) { allBtn.classList.add('going'); setTimeout(() => allBtn.remove(), reduce ? 0 : 500); }
-      if (note) {
-        note.classList.add('swap');
-        setTimeout(() => { note.textContent = 'That’s everything. Click any of it to ask about it.'; note.classList.remove('swap'); }, reduce ? 0 : 320);
-      }
-    }
-    return { add, open, has: id => got.has(id) };
+    addEventListener('popstate', () => location.hash === '#ask' ? toAsk(false) : open(false));
+    return { open, toAsk, isAsk: () => location.hash === '#ask' };
   })();
 
   // ---------- start ----------
@@ -944,9 +902,8 @@
       });
     } else {
       newPrompt();
-      showHint();
     }
-    focusInput();
+    if (Overview.isAsk()) { Overview.toAsk(false); } else Overview.open(false);
   }
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(start);
 })();
