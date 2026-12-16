@@ -17,11 +17,59 @@ window.KB = {
 
   projects: [
     {
+      id: 'bugmatch', name: 'Bug Match', ai: true, date: 'December 2026', context: 'Atlassian Forge app',
+      one: 'a Jira app that tells customers it’s a known bug before they file the ticket',
+      stack: ['JavaScript', 'Atlassian Forge', 'Jira', 'MCP'],
+      link: ['GitHub', 'https://github.com/sdukea/bugmatch'],
+      aliases: ['bug match', 'bugmatch', 'jira', 'forge', 'atlassian', 'known bug', 'duplicate', 'duplicates', 'rovo', 'mcp'],
+      metric: { v: '62% vs 39–46%', l: 'right bug in the top 5, against filtering by form fields' },
+      shows: 'He tested the design on real data before building it, and the data overturned the obvious approach.',
+      hook: 'Want to see how he proved words beat forms on 272 real bug reports?',
+      points: [
+        'Measured the problem first: on Atlassian’s public tracker, 63–66% of bug-linked support tickets arrived after the bug was already known (about 7,600 bugs).',
+        'Replayed 272 real duplicate reports from six public Jira trackers. Asking for component and version, then filtering, kept the right bug only 39–46% of the time; ranking by the reporter’s own words put it in the top 5 in 62% of cases.',
+        'Shipped deterministic IDF-weighted matching inside Forge, with no language model deciding anything and no data leaving the site, exposed to Rovo and over MCP as three actions, with 16 tests.',
+      ],
+    },
+    {
+      id: 'tessel', name: 'Tessel', date: 'October 2026', context: 'Independent',
+      one: 'a multi-tenant telemetry backend for soil sensors on weak rural links',
+      stack: ['Python', 'FastAPI', 'PostgreSQL', 'Redis'],
+      link: ['GitHub', 'https://github.com/sdukea/tessel'],
+      aliases: ['tessel', 'telemetry', 'soil', 'sensor', 'sensors', 'iot', 'agriculture', 'probe', 'probes', 'idempotency', 'outbox', 'webhook', 'webhooks'],
+      metric: { v: '26% → 0.06%', l: 'false “stuck probe” alarms, naive rule vs weather-aware rule' },
+      shows: 'He designs for failure: every feature exists to prevent a specific way a real system breaks.',
+      hook: 'Curious how he cut false alarms from 26% of hours to under 0.06%?',
+      points: [
+        'Cut false “stuck probe” alarms from 2–26% of hours to under 0.06% by replacing a naive flat-for-24-hours rule with a weather-aware one, tuned on 2022–2026 ERA5-Land data from Pune, Fresno, Lyon and Winnipeg.',
+        'Made ingestion exactly-once over lossy 2G links: an Idempotency-Key claimed in the same transaction as the readings, so eight concurrent retries of one batch stored it once (one 201, seven 200s).',
+        'Kept alerts from vanishing with a transactional outbox and SKIP LOCKED workers, isolated every organisation’s data, and signed each webhook with HMAC and a timestamp.',
+      ],
+    },
+    {
+      id: 'folio', name: 'Folio', ai: true, date: 'In progress', context: 'three-person team',
+      one: 'an LLM inference engine for edge hardware, written from scratch',
+      stack: ['Python', 'PyTorch', 'FastAPI'],
+      link: ['GitHub', 'https://github.com/sdukea/folio'],
+      aliases: ['folio', 'inference', 'inference engine', 'serving', 'kv cache', 'paged attention', 'pagedattention', 'vllm', 'quantization', 'quantisation', 'edge', 'qwen', 'batching', 'continuous batching'],
+      metric: { v: '3.8×', l: 'more tokens in a 2 GiB budget with an INT4 KV cache (design maths, not yet measured)' },
+      shows: 'He’s going below the API: the serving techniques big labs run on, rebuilt and verified token for token.',
+      hook: 'Want to see the LLM inference engine he’s writing from scratch?',
+      points: [
+        'Building, with a three-person team, a serving engine for Qwen2.5-0.5B in PyTorch: their own forward pass, KV cache, continuous batching, paged KV memory and an OpenAI-compatible streaming API.',
+        'Its own contribution: a scheduler that never exceeds a fixed memory budget, and quantized KV caches. INT8 and INT4 cut a token’s cache from 12,288 to 6,336 and 3,264 bytes, so 2 GiB fits about 72K, 141K or 273K tokens.',
+        'Rule one is no numbers until they’re measured: every module has to match Hugging Face token for token before a benchmark is published.',
+      ],
+    },
+    {
       id: 'within', name: 'Within', ai: true, date: 'September 2026', context: 'Independent',
       one: 'an AI-native knowledge base you can inspect',
       stack: ['Python', 'FastAPI', 'PostgreSQL', 'pgvector', 'React', 'Hugging Face'],
       scene: 'within', frame: 'wide',
       link: ['GitHub', 'https://github.com/sdukea/within'],
+      metric: { v: '4 retrievers', l: 'metadata, full-text, vector and a fused hybrid, each inspectable' },
+      shows: 'He treats retrieval as the product and the LLM as a layer on top, with every answer citing its source.',
+      hook: 'Want to see the RAG system where every answer cites its chunk?',
       aliases: ['within', 'knowledge base', 'knowledge database', 'rag project'],
       points: [
         'Built a RAG knowledge base on raw Postgres with four inspectable retrievers — metadata, tsvector full-text, pgvector HNSW and a reciprocal-rank-fusion hybrid — producing answers with clickable chunk citations.',
@@ -35,6 +83,9 @@ window.KB = {
       stack: ['TypeScript', 'Next.js', 'PostgreSQL', 'Mapbox', 'Gemini'],
       scene: 'fay', frame: 'wide',
       link: ['GitHub', 'https://github.com/sdukea/fay-winner'],
+      metric: { v: '40 · 8 · 15', l: 'units, hospitals and zones simulated, with 37 tests' },
+      shows: 'He knows when not to use an LLM: dispatch runs on an auditable algorithm, and the model only rewrites explanations.',
+      hook: 'Want to see the dispatch console where he kept the LLM out of the decision?',
       aliases: ['fay', 'dispatch', 'emergency', 'sprintstack', 'hackathon', 'hungarian'],
       points: [
         'Built a live 3D map of Bengaluru simulating 40 units, 8 hospitals and 15 zones, with approve/override dispatch, stress-test scenarios and event replay.',
@@ -43,11 +94,28 @@ window.KB = {
       ],
     },
     {
+      id: 'hangup', name: 'Hang Up', ai: true, date: 'November 2026', context: 'Independent',
+      one: 'a voice game that teaches scam awareness by making you the scammer',
+      stack: ['Python', 'FastAPI', 'JavaScript', 'Gemini'],
+      link: ['Play it', 'https://play-hangup.onrender.com'],
+      aliases: ['hang up', 'hangup', 'scam', 'scams', 'voice game', 'game', 'dadi', 'otp', 'gnani', 'voice'],
+      shows: 'He puts guardrails in the system, not the prompt: the model is never even told the secret it must protect.',
+      hook: 'Want to hear about the voice game where you play the scammer?',
+      points: [
+        'Flips the roles: you phone a grandmother as the scammer, in Hindi or English, and she listens, reasons and talks back in her own voice.',
+        'Live speech through Gnani Prisma streams partial transcripts, so she can cut you off mid-sentence; Gnani Timbre voices four characters.',
+        'Safe by design: the model never sees the OTP, the rules live on the server, any reply containing digits is thrown out, and two LLMs race per reply with recorded fallbacks.',
+      ],
+    },
+    {
       id: 'mark', name: 'Mark', date: 'September 2026', context: 'Chrome extension',
       one: 'a Chrome extension that fills university marks from Excel',
       stack: ['TypeScript', 'React', 'Chrome Extension (MV3)'],
       scene: 'mark', frame: 'wide',
       link: ['GitHub', 'https://github.com/sdukea/mark'],
+      metric: { v: '45 tests', l: 'nine explicit match statuses and a read-back check' },
+      shows: 'He builds tools people trust with real records: it never guesses, and it verifies what it typed.',
+      hook: 'Want to see the extension that checks every mark it types?',
       aliases: ['mark', 'espro', 'erp', 'marks', 'excel'],
       points: [
         'Fills ESPro ERP marks from Excel, matching students by register number with nine explicit match statuses and a read-back verification pass.',
@@ -60,6 +128,8 @@ window.KB = {
       stack: [],
       scene: 'traver', frame: 'tall',
       link: ['Open Traver', 'https://sdukea.github.io/traver/'],
+      shows: 'He explains things visually, which is half of teaching and most of good engineering docs.',
+      hook: 'Want to see the tools he made to make algorithms visible?',
       aliases: ['traver', 'traversal', 'traversals', 'tree', 'linked list'],
       points: [
         'Animated tree and linked-list traversals with live code and call stacks.',
@@ -72,6 +142,8 @@ window.KB = {
       stack: [],
       scene: 'pillow', frame: 'tall',
       link: ['Open Pillow', 'https://sdukea.github.io/pillow/'],
+      shows: 'He builds for other learners, and ships small tools fast.',
+      hook: 'Want to see the tracer that makes LeetCode solutions visible?',
       aliases: ['pillow', 'tracer', 'leetcode tracer', 'visualizer', 'visualiser'],
       points: [
         'A step-by-step code tracer that makes LeetCode solutions visible, line by line.',
@@ -85,6 +157,9 @@ window.KB = {
       scene: 'flyrank', frame: 'wide',
       aliases: ['flyrank', 'fly rank', 'flyrank ai', 'refresh', 'prioritization', 'prioritisation'],
       one: 'a refresh-prioritization model, about 3× better than the rule-based baseline',
+      metric: { v: '0.24 → 0.68', l: 'Precision@50, rule-based baseline vs his model' },
+      shows: 'He audits data before modelling and judges a model against the simplest thing that could have worked.',
+      hook: 'Want to see how he tripled precision over a rule-based ranker at FlyRank AI?',
       points: [
         'Scoped a content-refresh prioritization problem and built a leak-audited feature pipeline — 44 signals across 30K pages — with a data contract and automated leakage checks before any modeling.',
         'Lifted precision about 3× over a rule-based baseline (Precision@50: 0.24 → 0.68) by engineering features and benchmarking logistic regression, a decision tree and a random forest on a client-holdout split.',
@@ -97,6 +172,9 @@ window.KB = {
       scene: 'muril', frame: 'tall',
       aliases: ['accesco', 'accesco living', 'muril', 'hate speech', 'hindi'],
       one: 'a fine-tuned 238M-parameter MuRIL transformer for Hindi hate speech',
+      metric: { v: '0.62 macro-F1', l: '63.4% accuracy, ten points over the 53.4% majority-class baseline' },
+      shows: 'He reports honestly: real but modest lift, with the weak spot (49% recall on the hate class) written down.',
+      hook: 'Want the story of the 238M-parameter model he fine-tuned at Accesco Living?',
       points: [
         'Built and fine-tuned a 238M-parameter MuRIL transformer (Hugging Face, PyTorch) for Hindi hate-speech detection on a 12.2K-sample dataset, with custom preprocessing, tokenization and a Hugging Face Trainer pipeline.',
         'Resolved a transformers API-breaking bug that blocked training, then built a custom precision/recall/F1 evaluation harness: 63.4% test accuracy and 0.62 macro-F1, ten points over the 53.4% majority-class baseline.',
@@ -111,6 +189,22 @@ window.KB = {
       aliases: ['christ', 'christ university', 'btech', 'b.tech', 'bachelor', 'bachelors', 'cse'] },
     { id: 'ib', school: 'Bloomingdale International School', short: 'Bloomingdale', place: 'Vijayawada', what: 'IB Diploma Programme', date: 'June 2023 – May 2025',
       aliases: ['bloomingdale', 'ib', 'international baccalaureate', 'high school', 'diploma'] },
+  ],
+
+  // Terms a visitor might ask about, explained through his own work.
+  glossary: [
+    { k: ['precision@50', 'precision at 50', 'p@50', 'precision'], name: 'Precision@50', def: 'Of the 50 items a model ranks highest, the share that are actually right. It measures whether the top of a ranked list can be trusted.', use: 'At FlyRank AI his model took it from 0.24 (a hand-written rule) to 0.68.', q: 'flyrank' },
+    { k: ['macro-f1', 'macro f1', 'f1', 'f1 score'], name: 'Macro-F1', def: 'The F1 score averaged evenly across classes, so a model can’t look good by only getting the common class right.', use: 'His MuRIL model at Accesco Living reached 0.62, against a 53.4% majority-class baseline.', q: 'accesco' },
+    { k: ['baseline', 'baselines'], name: 'A baseline', def: 'The simplest thing that could have worked: a rule, a majority guess, an obvious filter. A model only matters if it beats one.', use: 'Every result he reports is against one: 0.24 → 0.68 at FlyRank, +10 points at Accesco, 39–46% → 62% on Bug Match.', q: 'numbers' },
+    { k: ['rag', 'retrieval augmented generation'], name: 'RAG', def: 'Retrieval-augmented generation: find the relevant passages first, then have the model answer from them, ideally citing which ones.', use: 'Within does this on raw Postgres with four retrievers you can inspect, and every answer links its chunks.', q: 'within' },
+    { k: ['kv cache', 'kv-cache', 'key value cache'], name: 'The KV cache', def: 'Stored keys and values from earlier tokens, so generating each new token doesn’t recompute the whole prompt. On small devices it is what runs out of memory first.', use: 'Folio pages and quantizes it: INT4 fits about 3.8× more tokens in the same 2 GiB.', q: 'folio' },
+    { k: ['quantization', 'quantisation', 'int8', 'int4'], name: 'Quantization', def: 'Storing numbers in fewer bits, trading a little precision for a lot of memory.', use: 'Folio applies it to the KV cache: 12,288 bytes per token at FP16, 6,336 at INT8, 3,264 at INT4.', q: 'folio' },
+    { k: ['continuous batching', 'paged attention', 'pagedattention'], name: 'Continuous batching and paged attention', def: 'Letting requests join and leave a batch every step, and storing each request’s cache in fixed-size pages, the two ideas behind engines like vLLM.', use: 'Folio rebuilds both from scratch and tests that paged attention equals contiguous attention.', q: 'folio' },
+    { k: ['hungarian', 'hungarian algorithm', 'assignment problem'], name: 'The Hungarian algorithm', def: 'An exact O(n³) method for the best one-to-one assignment between two sets, like units and incidents.', use: 'He implemented it from scratch in Fay and ran it beside a greedy nearest-unit baseline.', q: 'fay' },
+    { k: ['idempotency', 'idempotent', 'exactly once', 'exactly-once'], name: 'Idempotency', def: 'Making a repeated request have the same effect as one, so retries can’t create duplicates.', use: 'In Tessel, eight concurrent retries of one batch stored it once.', q: 'tessel' },
+    { k: ['muril'], name: 'MuRIL', def: 'Google’s BERT-style model pretrained on 17 Indian languages.', use: 'He fine-tuned the 238M-parameter version for Hindi hate speech at Accesco Living.', q: 'accesco' },
+    { k: ['pgvector', 'vector database', 'embeddings', 'hnsw'], name: 'pgvector', def: 'A Postgres extension for storing embeddings and finding nearest neighbours, with HNSW indexes for speed.', use: 'Within uses it as one of four retrievers, fused with full-text search.', q: 'within' },
+    { k: ['mcp', 'model context protocol'], name: 'MCP', def: 'The Model Context Protocol: a standard way to expose tools to AI agents.', use: 'Bug Match exposes find-known-bug, get-fix-status and link-request-to-bug over MCP.', q: 'bug match' },
   ],
 
   skills: {
@@ -141,5 +235,6 @@ window.KB = {
     git: 'Git', kafka: 'Kafka', vitest: 'Vitest', testing: 'Vitest', tests: 'Vitest',
     vercel: 'Vercel', render: 'Render', 'claude code': 'Claude Code', claude: 'Claude Code',
     pandas: 'pandas', numpy: 'NumPy', mapbox: 'Mapbox',
+    redis: 'Redis', 'model context protocol': 'MCP',
   },
 };

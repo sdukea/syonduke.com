@@ -145,7 +145,8 @@
     if (/^Nothing on/.test(L)) return { open: pick(["Honestly? I've got nothing on that.", "That one's not in my notes, and I'd rather not make it up."], seed), skipLead: true };
     if ((m = L.match(/^(.+?) at (.+?)\.$/))) return { open: pick([`Ah, ${m[2]}. Good one to ask about. He was a ${m[1]} there.`, `${m[2]}. He joined as a ${m[1]}, and here's what actually happened.`], seed), skipLead: true,
       close: /baseline/.test(all) ? pick(["Ask me about the baseline. That's the part he's proudest of.", "The number to remember is the baseline one."], seed) : '' };
-    if ((m = L.match(/^(\w[\w ]*?)\s+—\s+(.+)$/))) { const what = m[2].replace(/^an? /i, x => x.toLowerCase());
+    if ((m = L.match(/^(.+?) — yes, in (.+)\.$/))) return { open: `Yes, ${m[1]} shows up in ${m[2]}.`, skipLead: true };
+    if ((m = L.match(/^(\w[\w ]*?)\s+—\s+(.+)$/)) && window.KB.projects.some(p => p.name === m[1])) { const what = m[2].replace(/^an? /i, x => x.toLowerCase());
       return { open: pick([`${m[1]}. One of my favourites. It's ${what}`, `Okay, ${m[1]}. Picture ${what}`], seed), skipLead: true }; }
     if (/^Python/.test(L)) return { open: "The short version: ", inline: true, close: "Ask what he built with them; the list is the boring part." };
     if (/^Three things/.test(L)) return { open: "Fair question. Here's my case.", skipLead: true, close: "That's three. I could keep going." };
@@ -170,7 +171,8 @@
 
   // an answer as typed segments: opener, facts line, steps (a small timeline), label/value pairs, closer
   function segments(blocks) {
-    const v = voice(blocks);
+    const vb = blocks.find(b => b.t === 'voice');
+    const v = vb ? { open: vb.open, close: vb.close } : voice(blocks);
     const out = [];
     let first = true;
     if (v.open && !v.inline) out.push({ k: 'open', t: v.open });
@@ -180,11 +182,14 @@
       }
       else if (b.t === 'text') out.push({ k: 'meta', t: facts(b.html) });
       else if (b.t === 'bullets') story(b.items.map(strip)).split('\n').forEach(t => out.push({ k: 'step', t }));
+      else if (b.t === 'para') out.push({ k: 'para', t: strip(b.html) });
+      else if (b.t === 'lines') b.items.forEach(h => out.push({ k: 'step', t: strip(h) }));
+      else if (b.t === 'take') out.push({ k: 'take', t: strip(b.html), label: b.label || 'Recruiter’s read' });
       else if (b.t === 'rows') b.rows.forEach(r => out.push({ k: 'pair', label: strip(r.title), q: r.q, t: strip(r.meta).replace(/\s·\s/g, ', ') }));
       first = false;
     }
     if (v.close) out.push({ k: 'close', t: v.close });
-    return out.map(x => ({ ...x, t: undash(x.t), label: x.label && undash(x.label) }));
+    return out.map(x => ({ ...x, t: undash(x.t), label: x.label && x.k === 'pair' ? undash(x.label) : x.label }));
   }
 
   // ---------- names in answers become links; key numbers get a highlighter ----------
@@ -200,7 +205,7 @@
   })();
   const reEsc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const ENT_RE = [...ENT.values()].filter(e => e.name.length > 1).map(e => e.name).sort((x, y) => y.length - x.length).map(reEsc).join('|');
-  const NUM_RE = String.raw`\d+(?:\.\d+)?\s?→\s?\d+(?:\.\d+)?|\d+(?:\.\d+)?%|\d+(?:\.\d+)?×|\d+\/\d+|\d+(?:\.\d+)?[KM](?![a-z])|\d+(?:\.\d+)?-point`;
+  const NUM_RE = String.raw`<?\d+(?:\.\d+)?%?\s?→\s?<?\d+(?:\.\d+)?%?|\d+(?:\.\d+)?-\d+(?:\.\d+)?%|\d+(?:\.\d+)?%|\d+(?:\.\d+)?×|\d+\/\d+|\d+(?:\.\d+)?[KM](?![a-z])|\d+(?:\.\d+)?-point`;
   const RICH = new RegExp(String.raw`(?<![\w-])(${ENT_RE})(?![\w-])|(${NUM_RE})`, 'g');
   function enrich(text, found) {
     let html = '', i = 0, m;
@@ -221,7 +226,7 @@
       if (!e) return enrich(item, found);
       found?.add(e.id);
       return `<button class="ent" data-q="${esc(e.q)}" tabindex="-1">${esc(item)}</button>`;
-    }).join('<span class="sep">, </span>');
+    }).join('<span class="sep">,</span> ');
   }
 
   // second thoughts: [the word it means, the plainer word it tries first]
@@ -242,12 +247,35 @@
       const v = el('span', 'v'); row.append(k, v); groups.pairs.appendChild(row); return v;
     }
     groups.pairs = null;
-    const n = el('p', 'o-' + seg.k); box.appendChild(n); return n;
+    const n = el('p', 'o-' + seg.k); if (seg.k === 'take') n.dataset.label = seg.label; box.appendChild(n); return n;
   }
   const finish = (n, seg, found) => {
     n.innerHTML = seg.k === 'pair' && !/[.:]/.test(seg.t) ? enrichList(seg.t, found) : enrich(seg.t, found);
     n.classList.add('done');
   };
+
+  // every answer ends by pointing somewhere they haven't been yet
+  const UP_ARROW = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10V2.5M2.75 5.5 6 2.25 9.25 5.5"/></svg>';
+  async function nextQuestion(a, blocks, found) {
+    const nb = blocks.find(b => b.t === 'next'); if (!nb) return;
+    const fresh = nb.items.filter(x => x.hook !== S.lastHook && !found.has(x.id) && !Dossier.has(x.id));
+    const pool = fresh.length ? fresh : nb.items.filter(x => x.hook !== S.lastHook && !found.has(x.id));
+    const [main, ...alts] = pool; if (!main) return;
+    S.lastHook = main.hook;
+    const box = el('div', 'o-ask');
+    const q = el('button', 'ask-q'); q.type = 'button'; q.dataset.q = main.q; q.tabIndex = -1;
+    const words = el('span'); q.append(words); box.appendChild(q);
+    a.appendChild(box);
+    if (reduce) words.textContent = main.hook;
+    else for (const chunk of main.hook.match(/\s*\S+/g)) { words.textContent += chunk; await wait(22 + Math.random() * 30); }
+    q.insertAdjacentHTML('beforeend', UP_ARROW);
+    const alt = alts.slice(0, 2);
+    if (alt.length) {
+      const row = el('p', 'ask-alt');
+      row.innerHTML = 'or ' + alt.map(x => `<button type="button" tabindex="-1" data-q="${esc(x.q)}">${esc(x.label)}</button>`).join(', ');
+      box.appendChild(row);
+    }
+  }
 
   async function typeOut(a, blocks, live) {
     const box = el('div', 'out'); a.appendChild(box);
@@ -285,7 +313,9 @@
     }
     await wait(200);
     Dossier.add(found, a);
-    return render(a, blocks.filter(b => b.t === 'links' || b.t === 'follow'), live);
+    const total = render(a, blocks.filter(b => b.t === 'links'), live);
+    await nextQuestion(a, blocks, found);
+    return total;
   }
 
   function render(container, blocks, animate) {
@@ -526,7 +556,7 @@
   }
 
   thread.addEventListener('click', e => {
-    const t = e.target.closest('.ent'); if (!t) return;
+    const t = e.target.closest('.ent, .ask-q, .ask-alt button'); if (!t) return;
     e.stopPropagation(); typeAndAsk(t.dataset.q);
   });
 
@@ -695,13 +725,12 @@
     const persist = () => { try { localStorage.setItem(KEY2, JSON.stringify([...got])); } catch {} };
 
     // header counter
-    const btn = el('button', 'dz-btn'); btn.type = 'button'; btn.title = 'Everything you’ve uncovered about Syon';
-    btn.innerHTML = '<i class="ring"></i><span class="dz-n"></span><span class="dz-of"></span>';
+    const btn = el('button', 'dz-btn'); btn.type = 'button'; btn.title = 'Everything about Syon, with what you’ve uncovered so far';
+    btn.innerHTML = '<i class="ring"></i><span class="dz-label">Full picture</span><span class="dz-of"></span>';
     $('.nav').prepend(btn);
     function paintCount(bump) {
       const n = count();
-      btn.querySelector('.dz-n').textContent = n;
-      btn.querySelector('.dz-of').textContent = ` of ${TOTAL} uncovered`;
+      btn.querySelector('.dz-of').textContent = `${n}/${TOTAL}`;
       btn.style.setProperty('--p', n / TOTAL);
       if (bump && !reduce) btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 420, easing: EASE });
     }
@@ -719,95 +748,172 @@
       answer.appendChild(note);
     }
 
-    // the sheet
-    const sheet = el('div', 'dz'); sheet.hidden = true;
-    sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-label', 'What you’ve uncovered');
-    document.body.appendChild(sheet);
-    sheet.addEventListener('click', e => {
-      e.stopPropagation();
-      if (e.target === sheet || e.target.closest('.dz-close')) return close();
-      const card = e.target.closest('[data-q]:not(.locked)');
-      if (card) { close(); setTimeout(() => typeAndAsk(card.dataset.q), 420); }
-      if (e.target.closest('.dz-all')) revealAll();
-      const locked = e.target.closest('.locked');
-      if (locked && !reduce) locked.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 260 });
-    });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) close(); });
+    // ---------- the full picture: one calm page, with whatever's still hidden blurred in place ----------
+    const fp = el('div', 'fp'); fp.hidden = true;
+    fp.setAttribute('role', 'dialog'); fp.setAttribute('aria-modal', 'true'); fp.setAttribute('aria-label', 'The full picture');
+    document.body.appendChild(fp);
+    const has = id => got.has(id);
+    const span = (id, name, q, cls = 'u') => has(id)
+      ? `<button type="button" class="${cls}" data-q="${esc(q)}">${esc(name)}</button>`
+      : `<span class="rd" data-id="${esc(id)}" data-q="${esc(q)}" data-cls="${cls}" aria-label="Hidden until you ask">${esc(name)}</span>`;
+    const hid = (id, html) => has(id) ? html : `<span class="rd" data-id="${esc(id)}">${html}</span>`;
+    const MARKS = { flyrank: '<i class="mono-mark rank"><b></b><b></b><b></b></i>', accesco: '<i class="mono-mark wave"><b></b><b></b><b></b><b></b></i>' };
 
-    const lockBar = name => `<i class="bar" style="width:${Math.max(3, name.length) * .62}em"></i>`;
     function build() {
       const n = count(), done = n === TOTAL;
-      sheet.innerHTML = `<div class="dz-panel">
-        <div class="dz-head">
-          <div><p class="dz-title">What you’ve uncovered</p>
-          <p class="dz-sub">${done ? 'All of it. Click anything to ask about it.' : `${n} of ${TOTAL}. The rest is still hidden; keep asking, or uncover it all.`}</p></div>
-          <button class="dz-close" type="button" aria-label="Close">Close</button>
-        </div>
-        <div class="dz-bar"><i style="--p:${n / TOTAL}"></i></div>
-        ${GROUPS.map(g => {
-          const k = g.items.filter(i => got.has(i.id)).length;
-          return `<section class="dz-group"><p class="dz-label">${g.title}<span>${k} of ${g.items.length}</span></p>
-          <div class="${g.chips ? 'dz-chips' : 'dz-cards'}">${g.items.map(i => {
-            const open = got.has(i.id);
-            return g.chips
-              ? `<button class="chip${open ? '' : ' locked'}" type="button" data-q="${esc(i.q)}" data-name="${esc(i.name)}">${open ? esc(i.name) : lockBar(i.name)}</button>`
-              : `<button class="card${open ? '' : ' locked'}" type="button" data-q="${esc(i.q)}" data-name="${esc(i.name)}" data-sub="${esc(i.sub)}">
-                  <span class="c-name">${open ? esc(i.name) : lockBar(i.name)}</span>
-                  <span class="c-sub">${open ? esc(i.sub) : lockBar(i.sub.slice(0, 34)) + lockBar(i.sub.slice(34, 52))}</span></button>`;
-          }).join('')}</div></section>`;
-        }).join('')}
-        <div class="dz-foot">
-          <button class="dz-all" type="button"${done ? ' disabled' : ''}>${done ? 'Everything’s uncovered' : 'Uncover everything'}</button>
-        </div>
+      const exp = K.experience, proj = K.projects, edu = K.education, christ = edu[0];
+      fp.innerHTML = `<div class="fp-page">
+        <header class="fp-top">
+          <div class="fp-who"><span>${esc(K.person.name)}</span><span class="dim">AI Engineer</span></div>
+          <div class="fp-acts">
+            <span class="fp-count"><i class="ring" style="--p:${n / TOTAL}"></i><b>${n}</b> of ${TOTAL} uncovered</span>
+            <button type="button" class="fp-close">Back to asking</button>
+          </div>
+        </header>
+
+        <section class="fp-col fp-st fp-in">
+          <p>Syon is an AI engineer who builds systems that show their work. He studies at ${span('edu:christ', christ.short, 'education')} in Bangalore, and has shipped models at ${exp.map(e => span('exp:' + e.id, e.company, e.company.toLowerCase())).join(' and ')}.</p>
+        </section>
+
+        <section class="fp-col fp-in">
+          <h2 class="fp-label">Experience</h2>
+          <div class="fp-companies">${exp.map(e => {
+            const id = 'exp:' + e.id, open = has(id);
+            return `<${open ? 'button type="button"' : 'div'} class="fp-co${open ? '' : ' locked'}" data-q="${esc(e.company.toLowerCase())}">
+              <span class="fp-tile">${hid(id, `<span class="mono">${e.company[0]}</span>`)}${MARKS[e.id] || ''}</span>
+              <span class="c-name">${hid(id, esc(e.company))}</span>
+              <span class="c-sub">${hid(id, `${esc(e.role.replace('Machine Learning', 'ML'))}, ${esc(undash(e.date))}`)}</span>
+              ${e.metric ? `<span class="c-metric">${hid(id, `<b>${esc(undash(e.metric.v))}</b> ${esc(e.metric.l)}`)}</span>` : ''}
+            </${open ? 'button' : 'div'}>`;
+          }).join('')}</div>
+        </section>
+
+        <section class="fp-col fp-st fp-in">
+          <p>Alongside, he builds his own: ${proj.map((p, i) => (i === proj.length - 1 ? 'and ' : '') + span('proj:' + p.id, p.name, p.name.toLowerCase())).join(', ')}.</p>
+        </section>
+
+        <section class="fp-col fp-in">
+          <h2 class="fp-label">Projects<span>the number each one moved</span></h2>
+          <div class="fp-rows">${proj.map(p => {
+            const id = 'proj:' + p.id, open = has(id);
+            return `<${open ? 'button type="button"' : 'div'} class="fp-row${open ? '' : ' locked'}" data-q="${esc(p.name.toLowerCase())}">
+              <span class="r-name">${hid(id, esc(p.name))}<span class="r-when">${hid(id, esc(p.date))}</span></span>
+              <span class="r-one">${hid(id, esc(undash(p.one)))}</span>
+              <span class="r-num">${p.metric ? hid(id, `<b>${esc(undash(p.metric.v))}</b><small>${esc(p.metric.l)}</small>`) : ''}</span>
+            </${open ? 'button' : 'div'}>`;
+          }).join('')}</div>
+        </section>
+
+        <section class="fp-col fp-in">
+          <h2 class="fp-label">Works in</h2>
+          <p class="fp-skills">${skills.map(e => span(e.id, e.name, e.q, 'u sk')).join('<span class="sep">, </span>')}</p>
+        </section>
+
+        <section class="fp-col fp-in">
+          <h2 class="fp-label">Education</h2>
+          ${edu.map(e => `<div class="fp-edu${has('edu:' + e.id) ? '' : ' locked'}"><span class="e-name">${hid('edu:' + e.id, esc(e.short))}</span><span class="e-meta">${hid('edu:' + e.id, esc(e.what))}</span><span class="e-year">${hid('edu:' + e.id, esc(undash(e.date)))}</span></div>`).join('')}
+        </section>
+
+        <section class="fp-col fp-end fp-in">
+          ${done
+            ? `<p class="fp-done">That’s everything. Click any of it to ask about it.</p>`
+            : `<p class="fp-done">${TOTAL - n} things still hidden. Keep asking, or</p><button type="button" class="fp-all">Uncover everything</button>`}
+          <p class="fp-links"><a href="mailto:${esc(K.person.email)}">Email</a><a href="${esc(K.person.links.linkedin)}" target="_blank" rel="noopener">LinkedIn</a><a href="${esc(K.person.links.github)}" target="_blank" rel="noopener">GitHub</a><a href="resume.pdf" target="_blank" rel="noopener">Résumé</a></p>
+        </section>
       </div>`;
     }
 
-    let lastFocus = null;
+    fp.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target.closest('.fp-close')) return close();
+      if (e.target.closest('.fp-all')) return revealAll();
+      if (e.target.closest('a')) return;
+      const t = e.target.closest('[data-q]:not(.locked):not(.rd)');
+      if (t && !t.closest('.locked') && !e.target.closest('.rd')) { close(); setTimeout(() => typeAndAsk(t.dataset.q), 460); return; }
+      const lock = e.target.closest('.locked, .rd');
+      if (lock && !reduce) lock.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(0)' }], { duration: 260 });
+    });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !fp.hidden) close(); });
+
     function open() {
-      build(); lastFocus = document.activeElement;
-      sheet.hidden = false; body.classList.add('dz-open');
-      requestAnimationFrame(() => sheet.classList.add('on'));
-      const pnl = sheet.querySelector('.dz-panel'); pnl.tabIndex = -1; pnl.focus({ preventScroll: true });
+      build();
+      fp.hidden = false; body.classList.add('dz-open');
+      fp.scrollTop = 0;
+      requestAnimationFrame(() => requestAnimationFrame(() => fp.classList.add('on')));
+      fp.tabIndex = -1; fp.focus({ preventScroll: true });
     }
     function close() {
-      sheet.classList.remove('on'); body.classList.remove('dz-open');
-      setTimeout(() => { sheet.hidden = true; focusInput(); }, reduce ? 0 : 380);
+      fp.classList.remove('on'); body.classList.remove('dz-open');
+      setTimeout(() => { fp.hidden = true; focusInput(); }, reduce ? 0 : 420);
     }
     btn.addEventListener('click', e => { e.stopPropagation(); open(); });
 
-    // text that decodes itself into place
-    const GLYPHS = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    function decode(node, text, dur) {
-      return new Promise(res => {
-        if (reduce) { node.textContent = text; return res(); }
-        const t0 = performance.now();
-        (function frame(now) {
-          const k = Math.min(1, (now - t0) / dur), shown = Math.floor(text.length * k);
-          node.textContent = text.slice(0, shown) + [...text.slice(shown)].map(c => c === ' ' ? ' ' : GLYPHS[Math.random() * GLYPHS.length | 0]).join('');
-          k < 1 ? requestAnimationFrame(frame) : res();
-        })(t0);
-      });
+    // ---------- uncover everything: each hidden piece comes into focus as attention sweeps across it ----------
+    function settle(r) {                       // once clear, the piece becomes ordinary page again
+      if (r.dataset.q && r.dataset.cls) {
+        const b2 = el('button', r.dataset.cls); b2.type = 'button'; b2.dataset.q = r.dataset.q; b2.textContent = r.textContent;
+        r.replaceWith(b2);
+      } else r.replaceWith(...r.childNodes);
+    }
+    function focusIn(r) {
+      if (r._done) return; r._done = true;
+      if (reduce) { settle(r); return; }
+      r.classList.add('clear', 'scan');
+      const box = r.closest('.locked');
+      if (box && !box._opened) { box._opened = true; setTimeout(() => box.classList.remove('locked'), 260); }
+      setTimeout(() => settle(r), 1100);
+    }
+    function countUp(node, from, to, dur) {
+      if (reduce || !node) { if (node) node.textContent = to; return; }
+      const t0 = performance.now();
+      (function f(now) {
+        const k = Math.min(1, (now - t0) / dur), e2 = 1 - Math.pow(1 - k, 3);
+        node.textContent = Math.round(from + (to - from) * e2);
+        if (k < 1) requestAnimationFrame(f);
+      })(t0);
     }
     async function revealAll() {
-      const allBtn = sheet.querySelector('.dz-all'); allBtn.disabled = true; allBtn.textContent = 'Uncovering…';
-      const locked = [...sheet.querySelectorAll('.locked')];
-      await Promise.all(locked.map(async (n, i) => {
-        await wait(reduce ? 0 : i * 45);
-        n.classList.remove('locked'); n.classList.add('decoding');
-        if (n.classList.contains('chip')) await decode(n, n.dataset.name, 520);
-        else {
-          const nm = n.querySelector('.c-name'), sb = n.querySelector('.c-sub');
-          await Promise.all([decode(nm, n.dataset.name, 520), decode(sb, n.dataset.sub, 760)]);
-        }
-        n.classList.remove('decoding');
-      }));
-      ALL.forEach(i => got.add(i.id)); persist(); paintCount(true);
-      sheet.querySelector('.dz-sub').textContent = 'All of it. Click anything to ask about it.';
-      sheet.querySelector('.dz-bar i').style.setProperty('--p', 1);
-      sheet.querySelectorAll('.dz-label span').forEach(sp => sp.textContent = sp.textContent.replace(/^\d+/, m => sp.textContent.split(' of ')[1]));
-      allBtn.textContent = 'Everything’s uncovered';
+      const allBtn = fp.querySelector('.fp-all'), note = fp.querySelector('.fp-done');
+      if (allBtn) allBtn.disabled = true;
+      const from = count();
+      const hidden = [...fp.querySelectorAll('.rd')];
+      const vh = fp.clientHeight, inView = [];
+      let pending = [];
+      hidden.forEach(r => {
+        const b2 = r.getBoundingClientRect();
+        if (b2.bottom <= 0) { r._done = true; r.closest('.locked')?.classList.remove('locked'); settle(r); }   // already scrolled past
+        else if (b2.top < vh * .95) inView.push(r);
+        else pending.push(r);
+      });
+      // what's on screen clears in reading order
+      inView.forEach((r, i) => setTimeout(() => focusIn(r), reduce ? 0 : 120 + i * 55));
+      // the rest clears as you reach it; anything jumped past clears too
+      let ticking = false;
+      const onScroll = () => {
+        if (ticking) return; ticking = true;
+        requestAnimationFrame(() => {
+          ticking = false;
+          const lim = fp.clientHeight * .95, now = [];
+          pending = pending.filter(r => { if (r.getBoundingClientRect().top < lim) { now.push(r); return false; } return true; });
+          now.forEach((r, i) => setTimeout(() => focusIn(r), reduce ? 0 : Math.min(i, 12) * 45));
+          if (!pending.length) fp.removeEventListener('scroll', onScroll);
+        });
+      };
+      if (pending.length) fp.addEventListener('scroll', onScroll, { passive: true });
+
+      ALL.forEach(i => got.add(i.id)); persist();
+      const dur = reduce ? 0 : 900 + inView.length * 55;
+      countUp(fp.querySelector('.fp-count b'), from, TOTAL, dur);
+      fp.querySelector('.fp-count .ring')?.style.setProperty('--p', 1);
+      setTimeout(() => paintCount(true), dur);
+
+      if (allBtn) { allBtn.classList.add('going'); setTimeout(() => allBtn.remove(), reduce ? 0 : 500); }
+      if (note) {
+        note.classList.add('swap');
+        setTimeout(() => { note.textContent = 'That’s everything. Click any of it to ask about it.'; note.classList.remove('swap'); }, reduce ? 0 : 320);
+      }
     }
-    return { add, open };
+    return { add, open, has: id => got.has(id) };
   })();
 
   // ---------- start ----------
