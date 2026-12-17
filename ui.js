@@ -848,10 +848,58 @@
       if (t && e.target === t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); }
     });
 
+    // one card glides between project rows; a row opens only once the pointer settles on it
+    function glide() {
+      const list = fp.querySelector('.fp-rows');
+      if (!list || matchMedia('(hover: none)').matches) return;
+      const card = el('div', 'fp-glide'); list.prepend(card);
+      let on = null, trk = null, open = null, timer = 0, bye = 0, raf = 0, last = 0;
+      const cur = { y: 0, h: 0, o: 0, s: 1 }, tgt = { y: 0, h: 0, o: 0, s: 1 };
+      const measure = () => { const r = on || trk; if (r) { tgt.y = r.offsetTop; tgt.h = r.offsetHeight; } };   // keep hugging the row while it closes
+      function tick(now = performance.now()) {
+        measure();
+        const dt = Math.min(250, last ? now - last : 16); last = now;
+        const k = reduce ? 1 : 1 - Math.exp(-dt / 28), ko = reduce ? 1 : 1 - Math.exp(-dt / (tgt.o ? 40 : 60));   // on the way out the card clears first, before the row closes   // arrive quick, leave a touch slower   // same feel at any frame rate
+        if (!cur.o && tgt.o) { cur.y = tgt.y; cur.h = tgt.h; }          // first arrival: appear in place, no flight from the top
+        cur.y += (tgt.y - cur.y) * k; cur.h += (tgt.h - cur.h) * k;
+        cur.o += (tgt.o - cur.o) * ko; cur.s += (tgt.s - cur.s) * ko;
+        if (cur.o < .004 && !tgt.o) { cur.o = 0; trk = null; }
+        card.style.transform = `translateY(${cur.y}px) scale(${cur.s})`;
+        card.style.height = cur.h + 'px'; card.style.opacity = cur.o;
+        const busy = Math.abs(tgt.y - cur.y) + Math.abs(tgt.h - cur.h) + Math.abs(tgt.o - cur.o) > .3 || (open && open.matches('.opening'));
+        raf = busy ? requestAnimationFrame(tick) : (last = 0);
+      }
+      const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
+      const ro = new ResizeObserver(kick); ro.observe(list); list.querySelectorAll('.fp-row').forEach(r => ro.observe(r));
+      function settle(row) {
+        if (open && open !== row) { open.classList.remove('open'); open = null; }
+        if (row && open !== row) { open = row; row.classList.add('open', 'opening'); setTimeout(() => row.classList.remove('opening'), 350); }
+        kick();
+      }
+      list.addEventListener('pointerover', e => {
+        clearTimeout(bye);                                        // came back within the grace period: nothing closes
+        const row = e.target.closest('.fp-row'); if (!row || row === on) return;
+        list.querySelectorAll('.hl, .hl-prev').forEach(r => r.classList.remove('hl', 'hl-prev'));
+        on = row; row.classList.add('hl'); row.previousElementSibling?.classList.add('hl-prev');
+        tgt.o = 1; tgt.s = 1;
+        clearTimeout(timer);
+        if (open && open !== row) { open.classList.remove('open'); open = null; }  // close the old one as we move, so rows settle while we travel
+        settle(row);
+        kick();
+      });
+      list.addEventListener('pointerleave', () => {
+        clearTimeout(timer); clearTimeout(bye);
+        bye = setTimeout(() => {                                  // a short grace, so brushing past the edge doesn't snap it shut
+          list.querySelectorAll('.hl, .hl-prev').forEach(r => r.classList.remove('hl', 'hl-prev'));
+          trk = on; on = null; tgt.o = 0; settle(null); kick();
+        }, reduce ? 0 : 140);
+      });
+    }
+
     let built = false;
     function open(push = true) {
       label(false);
-      if (!built) { build(); built = true; }
+      if (!built) { build(); glide(); built = true; }
       if (push && location.hash) history.pushState(null, '', location.pathname);
       fp.hidden = false; body.classList.add('dz-open');
       fp.scrollTop = 0;
